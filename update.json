@@ -1,13 +1,13 @@
 {
-  "latest_version": "2.10.6",
-  "minimum_version": "2.10.6",
-  "force": true,
+  "latest_version": "2.10.7",
+  "minimum_version": "0",
+  "force": false,
   "enabled": true,
   "download_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/latest",
-  "ipa_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/download/v2.10.6/SuiXinXia-v2.10.6-unsigned.ipa",
-  "ipa_name": "SuiXinXia-v2.10.6-unsigned.ipa",
-  "ipa_size": 907634,
-  "ipa_sha256": "3dd30b676a3948ee6da64d82ec42b4b87cef2e574f5ac9478b8e373cc8ba059b",
-  "release_notes": "音乐页移除热门搜索；最近搜索卡片移到上方，欢迎空状态区移到下方。",
+  "ipa_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/download/v2.10.7/SuiXinXia-v2.10.7-unsigned.ipa",
+  "ipa_name": "SuiXinXia-v2.10.7-unsigned.ipa",
+  "ipa_size": 924333,
+  "ipa_sha256": "90450a46ef6d025b7fdee28b56e41b152db5d3d71da9abd918b72a233b09a6f4",
+  "release_notes": "新增云公告功能：支持发布多条云公告，可编辑标题、发布作者（支持多名）、时间与正文；解析页右上角铃铛或设置页可查看。",
   "published_at": "2026-12-27"
 }

@@ -19,6 +19,7 @@
 #import "YXApi.h"
 #import "YXUI.h"
 #import "YXUtil.h"
+#import "YXAnnouncements.h"
 
 static NSString *const kHistoryKey = @"resolveHistory";
 static const NSUInteger kHistoryMax = 30;
@@ -51,8 +52,20 @@ static const NSUInteger kHistoryShow = 8;
     self.title = @"解析";
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeAlways;
     self.navigationController.navigationBar.prefersLargeTitles = YES;
+    UIImageSymbolConfiguration *bellCfg = [UIImageSymbolConfiguration configurationWithPointSize:18 weight:UIImageSymbolWeightMedium];
+    UIImage *bellImage = [UIImage systemImageNamed:@"bell" withConfiguration:bellCfg];
+    UIBarButtonItem *announcementBtn = [[UIBarButtonItem alloc] initWithImage:bellImage
+                                                                         style:UIBarButtonItemStylePlain
+                                                                        target:self
+                                                                        action:@selector(onAnnouncementsTapped)];
+    announcementBtn.accessibilityLabel = @"云公告";
+    self.navigationItem.rightBarButtonItem = announcementBtn;
     [self buildUI];
     [self reloadHistoryUI];
+}
+
+- (void)onAnnouncementsTapped {
+    [self.navigationController pushViewController:[YXAnnouncementsViewController new] animated:YES];
 }
 
 - (void)viewWillAppear:(BOOL)animated {

@@ -11,6 +11,7 @@
 #import "YXSupportViewController.h"
 #import "YXLicensesViewController.h"
 #import "YXUpdateChecker.h"
+#import "YXAnnouncements.h"
 
 static NSString *const kYXKeyThreads = @"defaultThreads";
 
@@ -22,7 +23,7 @@ static NSString *const kYXKeyThreads = @"defaultThreads";
 /// 版本号一律从 Info.plist 读取（CFBundleShortVersionString + CFBundleVersion），改版本只改 Info.plist 即可
 - (NSString *)versionDisplayText {
     NSDictionary *info = [[NSBundle mainBundle] infoDictionary];
-    NSString *shortVersion = [info[@"CFBundleShortVersionString"] isKindOfClass:[NSString class]] ? info[@"CFBundleShortVersionString"] : @"2.10.6";
+    NSString *shortVersion = [info[@"CFBundleShortVersionString"] isKindOfClass:[NSString class]] ? info[@"CFBundleShortVersionString"] : @"2.10.7";
     NSString *buildVersion = [info[@"CFBundleVersion"] isKindOfClass:[NSString class]] ? info[@"CFBundleVersion"] : @"";
     if (buildVersion.length > 0) return [NSString stringWithFormat:@"%@（构建 %@）· 全功能版", shortVersion, buildVersion];
     return [NSString stringWithFormat:@"%@ · 全功能版", shortVersion];
@@ -84,20 +85,22 @@ static NSString *const kYXKeyThreads = @"defaultThreads";
 #pragma mark - 表格
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView {
-    return 4;
+    return 5;
 }
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
     if (section == 0) return 3;   // 默认线程数 / 视频、图片默认保存到相册 / 保存位置
     if (section == 1) return 1;   // 开屏公益广告开关
-    if (section == 2) return 2;   // 应用反馈 / 赞赏
+    if (section == 2) return 1;   // 云公告
+    if (section == 3) return 2;   // 应用反馈 / 赞赏
     return 3;                     // 版本 / 检查更新 / 开源协议与署名
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
     if (section == 0) return @"下载";
     if (section == 1) return @"开屏公益广告";
-    if (section == 2) return @"支持与反馈";
+    if (section == 2) return @"云公告";
+    if (section == 3) return @"支持与反馈";
     return @"关于";
 }
 
@@ -109,6 +112,9 @@ static NSString *const kYXKeyThreads = @"defaultThreads";
         return @"按次交替展示：全国文明库海报（3 秒跳过）与宝贝回家公益寻亲（5 秒跳过）。";
     }
     if (section == 2) {
+        return @"查看开发者发布的最新云公告。";
+    }
+    if (section == 3) {
         return @"「应用反馈」打开反馈问卷；「赞赏」可保存赞赏码到相册。";
     }
     NSDictionary *info = [[NSBundle mainBundle] infoDictionary];
@@ -213,6 +219,14 @@ static NSString *const kYXKeyThreads = @"defaultThreads";
     if (indexPath.section == 2) {
         cell.selectionStyle = UITableViewCellSelectionStyleDefault;
         cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+        cell.textLabel.text = @"云公告";
+        cell.imageView.image = [self symbolImage:@"megaphone"];
+        return cell;
+    }
+
+    if (indexPath.section == 3) {
+        cell.selectionStyle = UITableViewCellSelectionStyleDefault;
+        cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
         cell.textLabel.text = indexPath.row == 0 ? @"应用反馈" : @"赞赏";
         cell.imageView.image = [self symbolImage:(indexPath.row == 0 ? @"bubble.left.and.bubble.right" : @"heart")];
         return cell;
@@ -253,19 +267,24 @@ static NSString *const kYXKeyThreads = @"defaultThreads";
 
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
-    if (indexPath.section == 3 && indexPath.row == 1) {
+    if (indexPath.section == 2 && indexPath.row == 0) {
+        // 云公告
+        [self.navigationController pushViewController:[YXAnnouncementsViewController new] animated:YES];
+        return;
+    }
+    if (indexPath.section == 4 && indexPath.row == 1) {
         // 手动检查更新
         [[YXUpdateChecker shared] checkForUpdatesManually:^(NSString * _Nullable message) {
             if (message.length) YXShowToast(self, message);
         }];
         return;
     }
-    if (indexPath.section == 3 && indexPath.row == 2) {
+    if (indexPath.section == 4 && indexPath.row == 2) {
         // 开源协议与署名（云析 YunX · AGPL-3.0）
         [self.navigationController pushViewController:[YXLicensesViewController new] animated:YES];
         return;
     }
-    if (indexPath.section != 2) return;
+    if (indexPath.section != 3) return;
     if (indexPath.row == 0) {
         // 应用反馈 → 系统浏览器打开飞书问卷
         NSURL *url = [NSURL URLWithString:@"https://my.feishu.cn/share/base/form/shrcnrHlpS6q9aWECqqGcUAHddb"];
