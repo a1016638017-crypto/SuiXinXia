@@ -1,9 +1,9 @@
 {
-  "latest_version": "2.9.0",
+  "latest_version": "2.9.1",
   "minimum_version": "1.0.0",
   "force": false,
   "enabled": true,
   "download_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/latest",
-  "release_notes": "新增 GitHub 云端更新检查；设置 › 关于可手动检查更新。",
+  "release_notes": "修复下载记录卡片文字偏上；已完成卡片自适应高度、排版更居中。",
   "published_at": "2026-12-27"
 }
