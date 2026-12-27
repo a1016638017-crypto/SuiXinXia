@@ -11,7 +11,7 @@ NS_ASSUME_NONNULL_BEGIN
 BOOL YXAdEnabled(void);
 void YXAdSetEnabled(BOOL enabled);
 
-/// 在 rootViewController 上全屏展示开屏公益广告（覆盖全屏，非弹窗）：右上角「跳过 N」按钮，3 秒自动跳过；关闭或加载失败立即跳过
+/// 在 rootViewController 上全屏展示开屏公益广告（覆盖全屏，非弹窗）：右上角「跳过 N」按钮，全国文明库 3 秒、宝贝回家 5 秒自动跳过；关闭或加载失败立即跳过
 void YXAdShowSplashAd(UIViewController * _Nullable rootViewController);
 
 NS_ASSUME_NONNULL_END

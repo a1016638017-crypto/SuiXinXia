@@ -1,8 +1,18 @@
-# 随心下 · 纯 Objective-C 全功能版 v2.8.6（Linux 交叉编译直出未签名 IPA）
+# 随心下 · 纯 Objective-C 全功能版 v2.8.7（Linux 交叉编译直出未签名 IPA）
 
 > 开源仓库：https://github.com/a1726168979-hash/SuiXinXia （AGPL-3.0-or-later，每次发版同步推送）
 >
-> 版本号：`CFBundleShortVersionString = 2.8.6`，`CFBundleVersion = 24`（定义在 `native/Info.plist`；App 内「设置 › 版本」直接读取 Info.plist 显示，不再写死）。以后升版本只改 `Info.plist` 这两个字段即可。
+> 版本号：`CFBundleShortVersionString = 2.8.7`，`CFBundleVersion = 25`（定义在 `native/Info.plist`；App 内「设置 › 版本」直接读取 Info.plist 显示，不再写死）。以后升版本只改 `Info.plist` 这两个字段即可。
+
+## v2.8.7 更新（宝贝回家开屏 5 秒自动跳过）
+
+- 开屏公益广告按来源区分停留时长：全国文明库海报仍为 3 秒自动跳过，宝贝回家公益寻亲全屏页改为 5 秒自动跳过（右上角「跳过 N」倒计时同步显示 5 秒，点按钮仍可立即跳过）。
+- 版本号 `2.8.7`（构建 `25`）。
+
+## v2.8.7 更新（宝贝回家开屏倒计时改为 5 秒）
+
+- 开屏公益广告倒计时区分来源：全国文明库海报仍为 3 秒自动跳过，宝贝回家公益寻亲页面改为 5 秒自动跳过；右上角「跳过 N」按钮随时可点立即跳过。
+- 版本号 `2.8.7`（构建 `25`）。
 
 ## v2.8.6 更新（开屏公益广告改为全国文明库 / 宝贝回家交替）
 

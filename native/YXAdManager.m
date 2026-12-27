@@ -22,7 +22,8 @@ static NSString *const kYXKeySplashIndex = @"gyggSplashIndex";
 static NSString *const kYXKeyLastApiCall = @"gyggLastBaobeiApiCall";
 static NSString *const kYXAdUserAgent = @"Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1";
 static NSString *const kYXBaobeiAPI = @"https://api.istero.com/resource/v1/baby/come/home";
-static NSTimeInterval const kYXAdDisplaySeconds = 3.0;
+static NSTimeInterval const kYXAdPosterSeconds = 3.0;
+static NSTimeInterval const kYXAdBaobeiSeconds = 5.0;
 static NSTimeInterval const kYXAdFetchTimeout = 6.0;
 static NSTimeInterval const kYXBaobeiMinInterval = 1.3;
 
@@ -325,7 +326,7 @@ typedef NS_ENUM(NSInteger, YXSplashAdKind) {
     _skipButton.layer.cornerRadius = 16;
     _skipButton.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
     [_skipButton setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
-    [_skipButton setTitle:@"跳过 3" forState:UIControlStateNormal];
+    [_skipButton setTitle:(_usingPoster ? @"跳过 3" : @"跳过 5") forState:UIControlStateNormal];
     [_skipButton addTarget:self action:@selector(onSkipTapped) forControlEvents:UIControlEventTouchUpInside];
     [self.view addSubview:_skipButton];
 
@@ -400,6 +401,7 @@ typedef NS_ENUM(NSInteger, YXSplashAdKind) {
     _loadingLabel.text = @"正在加载公益海报…";
     _loadingLabel.textColor = [UIColor colorWithWhite:0.8 alpha:1.0];
     _loadingView.hidden = NO;
+    [_skipButton setTitle:@"跳过 3" forState:UIControlStateNormal];
     [self loadPoster];
 }
 
@@ -771,7 +773,7 @@ static BOOL statusOK(NSURLResponse *response) {
 - (void)startCountdown {
     [_timer invalidate];
     _timer = nil;
-    _remaining = (NSInteger)kYXAdDisplaySeconds;
+    _remaining = (NSInteger)(_usingPoster ? kYXAdPosterSeconds : kYXAdBaobeiSeconds);
     [_skipButton setTitle:[NSString stringWithFormat:@"跳过 %ld", (long)_remaining] forState:UIControlStateNormal];
     __weak typeof(self) weakSelf = self;
     _timer = [NSTimer scheduledTimerWithTimeInterval:1.0 repeats:YES block:^(NSTimer *timer) {
