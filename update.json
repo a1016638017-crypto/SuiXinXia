@@ -1,13 +1,13 @@
 {
-  "latest_version": "2.17.0",
-  "minimum_version": "2.17.0",
-  "force": true,
+  "latest_version": "2.18.0",
+  "minimum_version": "0",
+  "force": false,
   "enabled": true,
   "download_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/latest",
-  "ipa_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/download/v2.17.0/SuiXinXia-v2.17.0-unsigned.ipa",
-  "ipa_name": "SuiXinXia-v2.17.0-unsigned.ipa",
-  "ipa_size": 1030410,
-  "ipa_sha256": "2fb0a87fcca814358b1aadbd15185f6454d9847097ca1ea37c05d53c2290d929",
-  "release_notes": "账号权限分为三级：001 为一级权限（最高），002 为二级权限，三级为普通用户只读；一级、二级权限可发布、编辑、置顶云公告，仅一级权限可删除云公告；登录页与个人信息页显示当前权限等级。本版本为强制更新。",
+  "ipa_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/download/v2.18.0/SuiXinXia-v2.18.0-unsigned.ipa",
+  "ipa_name": "SuiXinXia-v2.18.0-unsigned.ipa",
+  "ipa_size": 1066942,
+  "ipa_sha256": "ed3acae05e8bdc45f0121fb6cb23e2cdc3f359b20c46342689c166def84f752d",
+  "release_notes": "设置页新增「高级管理」，仅一级权限账号登录后显示：可新增、编辑、移除二级账号，设置头像、用户名和重设密码；任意登录用户可在「个人信息 › 编辑个人资料」修改自己的头像、用户名和密码；密码只能重设不能查看。本版本为普通可选更新。",
   "published_at": "2026-12-27"
 }
