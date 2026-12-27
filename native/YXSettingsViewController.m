@@ -10,6 +10,7 @@
 #import "YXUI.h"
 #import "YXSupportViewController.h"
 #import "YXLicensesViewController.h"
+#import "YXUpdateChecker.h"
 
 static NSString *const kYXKeyThreads = @"defaultThreads";
 
@@ -21,7 +22,7 @@ static NSString *const kYXKeyThreads = @"defaultThreads";
 /// 版本号一律从 Info.plist 读取（CFBundleShortVersionString + CFBundleVersion），改版本只改 Info.plist 即可
 - (NSString *)versionDisplayText {
     NSDictionary *info = [[NSBundle mainBundle] infoDictionary];
-    NSString *shortVersion = [info[@"CFBundleShortVersionString"] isKindOfClass:[NSString class]] ? info[@"CFBundleShortVersionString"] : @"2.8.10";
+    NSString *shortVersion = [info[@"CFBundleShortVersionString"] isKindOfClass:[NSString class]] ? info[@"CFBundleShortVersionString"] : @"2.9.0";
     NSString *buildVersion = [info[@"CFBundleVersion"] isKindOfClass:[NSString class]] ? info[@"CFBundleVersion"] : @"";
     if (buildVersion.length > 0) return [NSString stringWithFormat:@"%@（构建 %@）· 全功能版", shortVersion, buildVersion];
     return [NSString stringWithFormat:@"%@ · 全功能版", shortVersion];
@@ -81,7 +82,7 @@ static NSString *const kYXKeyThreads = @"defaultThreads";
     if (section == 0) return 3;   // 默认线程数 / 视频、图片默认保存到相册 / 保存位置
     if (section == 1) return 1;   // 开屏公益广告开关
     if (section == 2) return 2;   // 应用反馈 / 赞赏
-    return 2;                     // 版本 / 开源协议
+    return 3;                     // 版本 / 检查更新 / 开源协议与署名
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
@@ -215,6 +216,10 @@ static NSString *const kYXKeyThreads = @"defaultThreads";
         value.textColor = [UIColor secondaryLabelColor];
         [value sizeToFit];
         cell.accessoryView = value;
+    } else if (indexPath.row == 1) {
+        cell.textLabel.text = @"检查更新";
+        cell.selectionStyle = UITableViewCellSelectionStyleDefault;
+        cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
     } else {
         cell.textLabel.text = @"开源协议与署名";
         cell.selectionStyle = UITableViewCellSelectionStyleDefault;
@@ -226,6 +231,13 @@ static NSString *const kYXKeyThreads = @"defaultThreads";
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
     if (indexPath.section == 3 && indexPath.row == 1) {
+        // 手动检查更新
+        [[YXUpdateChecker shared] checkForUpdatesManually:^(NSString * _Nullable message) {
+            if (message.length) YXShowToast(self, message);
+        }];
+        return;
+    }
+    if (indexPath.section == 3 && indexPath.row == 2) {
         // 开源协议与署名（云析 YunX · AGPL-3.0）
         [self.navigationController pushViewController:[YXLicensesViewController new] animated:YES];
         return;

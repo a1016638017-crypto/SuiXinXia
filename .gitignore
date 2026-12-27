@@ -1,2 +1,5 @@
 native/istero_token.txt
 native/YXAdSecret.h
+build/
+*.ipa
+.DS_Store

@@ -1,13 +1,22 @@
-# 随心下 · 纯 Objective-C 全功能版 v2.8.10（Linux 交叉编译直出未签名 IPA）
+# 随心下 · 纯 Objective-C 全功能版 v2.9.0（Linux 交叉编译直出未签名 IPA）
 
-> 源码仓库：https://github.com/a1016638017-crypto/SuiXinXia （当前为私有仓库，AGPL-3.0-or-later；完整源码随安装包附带「随心下-ObjC版源码.zip」）
+> 源码仓库：https://github.com/a1016638017-crypto/SuiXinXia （公开仓库，AGPL-3.0-or-later；完整源码同时随安装包附带「随心下-ObjC版源码.zip」）
 >
-> 版本号：`CFBundleShortVersionString = 2.8.10`，`CFBundleVersion = 28`（定义在 `native/Info.plist`；App 内「设置 › 版本」直接读取 Info.plist 显示，不再写死）。以后升版本只改 `Info.plist` 这两个字段即可。
+> 版本号：`CFBundleShortVersionString = 2.9.0`，`CFBundleVersion = 29`（定义在 `native/Info.plist`；App 内「设置 › 版本」直接读取 Info.plist 显示，不再写死）。以后升版本只改 `Info.plist` 这两个字段即可。
 
 ## v2.8.7 更新（宝贝回家开屏 5 秒自动跳过）
 
 - 开屏公益广告按来源区分停留时长：全国文明库海报仍为 3 秒自动跳过，宝贝回家公益寻亲全屏页改为 5 秒自动跳过（右上角「跳过 N」倒计时同步显示 5 秒，点按钮仍可立即跳过）。
 - 版本号 `2.8.7`（构建 `25`）。
+
+## v2.9.0 更新（GitHub 云端更新检查）
+
+- 新增 `YXUpdateChecker`：完全基于公开 GitHub 仓库的云端更新检查，无需服务器与 Token。主路径请求 `raw.githubusercontent.com/.../main/update.json?t=时间戳`，失败/超时自动用 GitHub Releases API 兜底；单次请求 3 秒超时，自动检查失败/超时完全静默跳过，绝不打扰用户。
+- 判断规则：`enabled=false` 不提示；当前版本 < `minimum_version` 强制更新；当前版本 < `latest_version` 且 `force=true` 强制更新；当前版本 < `latest_version` 可选更新（同一版本 24 小时内只自动提醒一次）；版本比较使用 `NSNumericSearch`。
+- 可选更新弹窗：「立即更新」打开 GitHub Release 页，「稍后再说」关闭；强制更新只有「立即更新」按钮，且回前台会再次检查。
+- 设置页「关于」新增「检查更新」入口：手动检查会提示「已是最新版本」/「暂时无法连接更新服务，请稍后再试」，有关闭时提示「当前已关闭更新检查」；界面版本号仍读取自 Info.plist。
+- 仓库根目录新增 `update.json` 版本清单；IPA 作为 GitHub Releases 附件发布，不提交到 Git。
+- 版本号 `2.9.0`（构建 `29`）。
 
 ## v2.8.10 更新（修复协议页进入开源许可后无法返回）
 

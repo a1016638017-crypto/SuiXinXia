@@ -13,6 +13,7 @@
 #import "YXUI.h"
 #import "YXAdManager.h"
 #import "YXAgreementViewController.h"
+#import "YXUpdateChecker.h"
 
 @implementation YXAppDelegate
 
@@ -67,6 +68,8 @@
         YXPresentFirstLaunchAgreementIfNeeded(tab, ^{
             // 开屏公益广告：全国文明库海报（3 秒跳过）与宝贝回家公益寻亲（5 秒跳过）交替展示（可在「设置 › 开屏公益广告」关闭）
             YXAdShowSplashAd(tab);
+            // 云端更新检查：延迟 1 秒自动检查一次，并监听回前台；3 秒超时/失败静默跳过
+            [[YXUpdateChecker shared] start];
         });
     });
     return YES;
