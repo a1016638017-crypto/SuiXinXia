@@ -16,5 +16,5 @@ void YXShowBusy(UIViewController *vc, BOOL busy, NSString * _Nullable message);
 void YXShowThreadPicker(UIViewController *vc, NSString *title, NSString *subtitle, void (^selected)(NSInteger threads));
 /// 当前最顶层的控制器（用于在任意页面弹提示）
 UIViewController * _Nullable YXTopViewController(void);
-/// 轻提示：屏幕下方显示约 2 秒后自动消失
+/// 全局轻提示：独立浮层 Window 显示在屏幕底部，约 2 秒后自动消失，不随页面滚动
 void YXShowToast(UIViewController * _Nullable vc, NSString * _Nullable text);

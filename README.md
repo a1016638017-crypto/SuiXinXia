@@ -1,8 +1,15 @@
-# 随心下 · 纯 Objective-C 全功能版 v2.15.0（Linux 交叉编译直出未签名 IPA）
+# 随心下 · 纯 Objective-C 全功能版 v2.15.1（Linux 交叉编译直出未签名 IPA）
 
 > 源码仓库：https://github.com/a1016638017-crypto/SuiXinXia （公开仓库，AGPL-3.0-or-later；完整源码同时随安装包附带「随心下-ObjC版源码.zip」）
 >
-> 版本号：`CFBundleShortVersionString = 2.15.0`，`CFBundleVersion = 50`（定义在 `native/Info.plist`；App 内「设置 › 版本」直接读取 Info.plist 显示，不再写死）。以后升版本只改 `Info.plist` 这两个字段即可。
+> 版本号：`CFBundleShortVersionString = 2.15.1`，`CFBundleVersion = 51`（定义在 `native/Info.plist`；App 内「设置 › 版本」直接读取 Info.plist 显示，不再写死）。以后升版本只改 `Info.plist` 这两个字段即可。
+
+## v2.15.1 更新（全局轻提示重写）
+
+- 重写全局 `YXShowToast` 轻提示：改为独立的全局浮层 `UIWindow`（`UIWindowLevelAlert + 1`、透明、不拦截触摸），不再挂到某个控制器/列表的视图上，也不再把约束绑定到列表的 `safeAreaLayoutGuide`，彻底解决在设置页检查更新时提示跟随列表上下滑动的问题。
+- 同一时间只保留一条提示并加入令牌防并发：连续弹出时旧提示立即移除，旧延迟回调不会误删新提示；提示自动淡入淡出，长文本自动换行并延长停留时间。
+- 支持未读消息无障碍播报（VoiceOver），不抢键盘焦点，不影响输入；键盘弹出时自动上移到键盘上方，避免被遮挡。
+- 版本号 `2.15.1`（构建 `51`）。
 
 ## v2.15.0 更新（隐私政策、个人信息合规与平台 Logo 说明）
 

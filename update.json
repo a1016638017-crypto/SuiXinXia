@@ -1,13 +1,13 @@
 {
-  "latest_version": "2.15.0",
-  "minimum_version": "2.15.0",
-  "force": true,
+  "latest_version": "2.15.1",
+  "minimum_version": "0",
+  "force": false,
   "enabled": true,
   "download_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/latest",
-  "ipa_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/download/v2.15.0/SuiXinXia-v2.15.0-unsigned.ipa",
-  "ipa_name": "SuiXinXia-v2.15.0-unsigned.ipa",
-  "ipa_size": 995467,
-  "ipa_sha256": "bea4d7b6f072427ec101036cd71e4ee6d22f60e681aea708335ea5670bea9874",
-  "release_notes": "新增独立《隐私政策》与首次启动协议确认；开屏寻亲信息改为仅内存展示并清理旧缓存；收紧权限与 ATS 配置；保留平台 Logo 并补充非官方/商标说明。",
+  "ipa_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/download/v2.15.1/SuiXinXia-v2.15.1-unsigned.ipa",
+  "ipa_name": "SuiXinXia-v2.15.1-unsigned.ipa",
+  "ipa_size": 997773,
+  "ipa_sha256": "ffce50d8ff6812f7d0a30fec63f5a82ca3dfd1cb71d383a534739bd9b9df4a9f",
+  "release_notes": "重写全局轻提示：改为独立浮层 Window，不再跟随设置页等列表滚动；连续提示不叠乱、不误删，键盘弹出时自动上移。",
   "published_at": "2026-12-27"
 }
