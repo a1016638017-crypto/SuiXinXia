@@ -122,6 +122,9 @@ static UIImage *YXPlatformLogoImage(NSString *key) {
         [row addArrangedSubview:self.actionButton];
         [row addArrangedSubview:self.checkView];
         [self.contentView addSubview:row];
+        // 在线绿点必须盖在平台 Logo 之上，否则会被后添加的 row/iconBox 挡住
+        [self.contentView bringSubviewToFront:self.statusDot];
+        self.statusDot.layer.zPosition = 10;
         [textStack setContentHuggingPriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
 
         [NSLayoutConstraint activateConstraints:@[
@@ -135,8 +138,8 @@ static UIImage *YXPlatformLogoImage(NSString *key) {
             [self.iconLabel.centerYAnchor constraintEqualToAnchor:self.iconBox.centerYAnchor],
             [self.statusDot.widthAnchor constraintEqualToConstant:10],
             [self.statusDot.heightAnchor constraintEqualToConstant:10],
-            [self.statusDot.trailingAnchor constraintEqualToAnchor:self.iconBox.trailingAnchor constant:2],
-            [self.statusDot.bottomAnchor constraintEqualToAnchor:self.iconBox.bottomAnchor constant:2],
+            [self.statusDot.trailingAnchor constraintEqualToAnchor:self.iconBox.trailingAnchor constant:3],
+            [self.statusDot.bottomAnchor constraintEqualToAnchor:self.iconBox.bottomAnchor constant:3],
 
             [row.topAnchor constraintEqualToAnchor:self.contentView.topAnchor constant:12],
             [row.bottomAnchor constraintEqualToAnchor:self.contentView.bottomAnchor constant:-12],

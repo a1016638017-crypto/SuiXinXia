@@ -1,8 +1,13 @@
-# 随心下 · 纯 Objective-C 全功能版 v2.10.1（Linux 交叉编译直出未签名 IPA）
+# 随心下 · 纯 Objective-C 全功能版 v2.10.2（Linux 交叉编译直出未签名 IPA）
 
 > 源码仓库：https://github.com/a1016638017-crypto/SuiXinXia （公开仓库，AGPL-3.0-or-later；完整源码同时随安装包附带「随心下-ObjC版源码.zip」）
 >
-> 版本号：`CFBundleShortVersionString = 2.10.1`，`CFBundleVersion = 36`（定义在 `native/Info.plist`；App 内「设置 › 版本」直接读取 Info.plist 显示，不再写死）。以后升版本只改 `Info.plist` 这两个字段即可。
+> 版本号：`CFBundleShortVersionString = 2.10.2`，`CFBundleVersion = 37`（定义在 `native/Info.plist`；App 内「设置 › 版本」直接读取 Info.plist 显示，不再写死）。以后升版本只改 `Info.plist` 这两个字段即可。
+
+## v2.10.2 更新（修复账号页在线绿点被 Logo 遮挡）
+
+- 修复账号页已登录平台的在线绿点被平台 Logo 盖住的问题：调整视图层级，让绿点始终绘制在 Logo 之上，并微调位置到图标右下角。
+- 版本号 `2.10.2`（构建 `37`）。
 
 ## v2.10.1 更新（支持范围恢复旧版、账号页真实 Logo、修复下载中滑动删除回弹）
 
