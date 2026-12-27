@@ -21,7 +21,7 @@ static NSString *const kYXKeyThreads = @"defaultThreads";
 /// 版本号一律从 Info.plist 读取（CFBundleShortVersionString + CFBundleVersion），改版本只改 Info.plist 即可
 - (NSString *)versionDisplayText {
     NSDictionary *info = [[NSBundle mainBundle] infoDictionary];
-    NSString *shortVersion = [info[@"CFBundleShortVersionString"] isKindOfClass:[NSString class]] ? info[@"CFBundleShortVersionString"] : @"2.8.7";
+    NSString *shortVersion = [info[@"CFBundleShortVersionString"] isKindOfClass:[NSString class]] ? info[@"CFBundleShortVersionString"] : @"2.8.8";
     NSString *buildVersion = [info[@"CFBundleVersion"] isKindOfClass:[NSString class]] ? info[@"CFBundleVersion"] : @"";
     if (buildVersion.length > 0) return [NSString stringWithFormat:@"%@（构建 %@）· 全功能版", shortVersion, buildVersion];
     return [NSString stringWithFormat:@"%@ · 全功能版", shortVersion];
@@ -93,18 +93,18 @@ static NSString *const kYXKeyThreads = @"defaultThreads";
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
     if (section == 0) {
-        return @"默认线程数 = 同时建立的分片连接数（aria2 的 -s / -x，最多 32）：所有下载入口（视频 / 图片 / 动图 / 网盘 / 直链）点击后都直接按这个线程数下载，不再弹窗选择。\n「视频 / 图片默认保存到相册」默认开启：视频（MP4 / MOV 以及 DASH 合轨后的 MP4）和图片（JPG / PNG / GIF / HEIC 等）下载完成后自动存进系统「照片」；动图会合成为实况照片存入相册。第一次会弹系统授权框申请「添加照片」权限；如果之前拒绝过，会提示去系统设置里打开。HLS 合并出的 .ts 相册不支持，只保存在「文件 › 我的 iPhone › 随心下」。";
+        return @"所有下载入口直接按默认线程数执行；视频 / 图片默认保存到相册（HLS 的 .ts 仅保存到「文件」）。";
     }
     if (section == 1) {
-        return @"开屏公益广告默认开启，按次交替全屏展示：第 1 次展示随包的 130 张「中国文明网 · 新时代网络文明公益广告」随机海报，第 2 次展示「宝贝回家公益寻亲」随机寻亲信息（可点「换一条」），第 3 次全国文明库、第 4 次宝贝回家，依次交替；右上角有「跳过 N」按钮，全国文明库海报 3 秒自动跳过、宝贝回家寻亲页 5 秒自动跳过；断网或加载失败会退回缓存或直接跳过，不影响进入主界面。\n提示：海报与寻亲信息均来自公开公益渠道，仅供公益传播，请勿改动或商用。";
+        return @"按次交替展示：全国文明库海报（3 秒跳过）与宝贝回家公益寻亲（5 秒跳过）。";
     }
     if (section == 2) {
-        return @"「应用反馈」会在系统浏览器打开反馈问卷；「赞赏」弹出赞赏码，可点「保存赞赏码到相册」保存到系统照片。";
+        return @"「应用反馈」打开反馈问卷；「赞赏」可保存赞赏码到相册。";
     }
     NSDictionary *info = [[NSBundle mainBundle] infoDictionary];
     NSString *ver = [info[@"CFBundleShortVersionString"] isKindOfClass:[NSString class]] ? info[@"CFBundleShortVersionString"] : @"";
     NSString *build = [info[@"CFBundleVersion"] isKindOfClass:[NSString class]] ? info[@"CFBundleVersion"] : @"";
-    return [NSString stringWithFormat:@"随心下 v%@（构建 %@）· 纯 Objective-C 全功能版：网盘解析（夸克 / UC / 123 / 百度 / 115 / 光鸭 / 139 / 迅雷 / 蓝奏）+ 视频平台解析（抖音 / 快手 / 微博 / AcFun / B站 / 小红书 / Pixiv）+ 账号网页登录 + 多分辨率选择 + 多线程分片 / DASH 合轨 / HLS 下载 + 直链下载 + 断点续传 + 内置音乐搜索 / 在线播放 / 下载（本机直连网易云 / QQ音乐 / 酷狗 / 酷我 / 咪咕，无需服务器）+ 音乐会员账号登录（网易云 / QQ音乐）+ 开屏公益广告。\n基于开源项目「云析 YunX」（https://github.com/CYQawa/YunX，CYQawa）修改并移植为纯 Objective-C，遵循 GNU AGPL-3.0-or-later；点「开源协议与署名」查看完整开源声明与许可全文。本应用仅供学习交流，所解析内容的版权归原作者及平台所有，请遵守各平台用户协议。", ver, build];
+    return [NSString stringWithFormat:@"随心下 v%@（构建 %@）· AGPL-3.0-or-later\n基于「云析 YunX」移植，仅供学习交流。", ver, build];
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
