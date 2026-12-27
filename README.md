@@ -1,10 +1,16 @@
-# 随心下 · 纯 Objective-C 全功能版 v2.11.0（Linux 交叉编译直出未签名 IPA）
+# 随心下 · 纯 Objective-C 全功能版 v2.12.0（Linux 交叉编译直出未签名 IPA）
 
 > 源码仓库：https://github.com/a1016638017-crypto/SuiXinXia （公开仓库，AGPL-3.0-or-later；完整源码同时随安装包附带「随心下-ObjC版源码.zip」）
 >
-> 版本号：`CFBundleShortVersionString = 2.11.0`，`CFBundleVersion = 46`（定义在 `native/Info.plist`；App 内「设置 › 版本」直接读取 Info.plist 显示，不再写死）。以后升版本只改 `Info.plist` 这两个字段即可。
+> 版本号：`CFBundleShortVersionString = 2.11.0`，`CFBundleVersion = 47`（定义在 `native/Info.plist`；App 内「设置 › 版本」直接读取 Info.plist 显示，不再写死）。以后升版本只改 `Info.plist` 这两个字段即可。
 
-## v2.11.0 更新（独立开发者密钥 + 云端校验对比）
+## v2.12.0 更新（云公告置顶）
+
+- 新增云公告页面增加置顶开关，可选择发布时是否置顶；置顶公告排在列表最前并带有「置顶」标识，最多同时置顶 3 条，超过时提示并阻止发布。
+- 公告模型新增 `pinned` 字段；管理脚本支持 `--pinned` / `--unpin` 并校验上限。
+- 版本号 `2.12.0`（构建 `47`）。
+
+## v2.12.0 更新（独立开发者密钥 + 云端校验对比）
 
 - 生成独立开发者密钥文件（88 位，含数字、大小写字母、特殊符号），不再要求 GitHub Token。
 - 云端 `developer_auth.json` 保存密钥 SHA-256 校验值与加密后的发布凭证；App 选本地密钥文件后与云端校验值对比，通过后可新增/删除云公告。

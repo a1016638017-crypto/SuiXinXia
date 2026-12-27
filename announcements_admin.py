@@ -12,8 +12,8 @@
 
 用法：
   python3 announcements_admin.py list
-  python3 announcements_admin.py add --title "标题" [--authors "作者A,作者B"] [--time "2026-12-27 16:00"] --body "正文"
-  python3 announcements_admin.py edit <id> [--title "..."] [--authors "A,B"] [--time "..."|--time ""] [--body "..."]
+  python3 announcements_admin.py add --title "标题" [--authors "作者A,作者B"] [--time "2026-12-27 16:00"] [--pinned] --body "正文"
+  python3 announcements_admin.py edit <id> [--title "..."] [--authors "A,B"] [--time "..."|--time ""] [--pinned|--unpin] [--body "..."]
   python3 announcements_admin.py delete <id>
   python3 announcements_admin.py publish [--message "提交说明"]
 
@@ -107,7 +107,8 @@ def cmd_list(_args):
     for item in items:
         authors = "、".join(item.get("authors") or ["随心下官方"])
         display_time = (item.get("time") or "").strip() or item.get("published_at", "")
-        print(f"- {item.get('id')} | {item.get('title', '')} | 作者: {authors} | 时间: {display_time}")
+        pin = " [置顶]" if item.get("pinned") else ""
+        print(f"- {item.get('id')} | {item.get('title', '')}{pin} | 作者: {authors} | 时间: {display_time}")
 
 
 def cmd_add(args):
@@ -128,6 +129,11 @@ def cmd_add(args):
         item["authors"] = authors
     if args.time is not None and args.time.strip():
         item["time"] = args.time.strip()
+    if getattr(args, "pinned", False):
+        pinned_count = sum(1 for x in data["announcements"] if x.get("pinned"))
+        if pinned_count >= 3:
+            sys.exit("最多只能置顶 3 条公告，请先取消其他公告的置顶")
+        item["pinned"] = True
     data["announcements"].insert(0, item)
     save_data(data)
     print(f"已新增公告：{item['id']}（{item['title']}）")
@@ -155,6 +161,15 @@ def cmd_edit(args):
             item["time"] = args.time.strip()
         else:
             item.pop("time", None)
+        changed = True
+    if getattr(args, "pinned", False):
+        pinned_count = sum(1 for i, x in enumerate(data["announcements"]) if i != idx and x.get("pinned"))
+        if pinned_count >= 3:
+            sys.exit("最多只能置顶 3 条公告，请先取消其他公告的置顶")
+        item["pinned"] = True
+        changed = True
+    if getattr(args, "unpin", False):
+        item.pop("pinned", None)
         changed = True
     body = read_body(args)
     if body is not None:
@@ -227,11 +242,15 @@ def main():
 
     p_add = sub.add_parser("add", help="新增一条云公告")
     add_common_content_args(p_add)
+    p_add.add_argument("--pinned", action="store_true", help="置顶这条公告（最多 3 条）")
     p_add.set_defaults(func=cmd_add)
 
     p_edit = sub.add_parser("edit", help="编辑指定云公告")
     p_edit.add_argument("id", help="公告 id（或唯一前缀）")
     add_common_content_args(p_edit)
+    pin_group = p_edit.add_mutually_exclusive_group()
+    pin_group.add_argument("--pinned", action="store_true", help="置顶这条公告（最多 3 条）")
+    pin_group.add_argument("--unpin", action="store_true", help="取消这条公告的置顶")
     p_edit.set_defaults(func=cmd_edit)
 
     p_delete = sub.add_parser("delete", help="删除指定云公告")

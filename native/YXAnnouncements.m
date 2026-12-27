@@ -73,6 +73,7 @@ static NSString *YXAnnFormatPublishedAt(NSString *raw) {
 @property (nonatomic, copy, readwrite) NSString *publishedAtText;
 @property (nonatomic, copy, readwrite) NSString *displayTime;
 @property (nonatomic, copy, readwrite) NSString *body;
+@property (nonatomic, assign, readwrite) BOOL pinned;
 @end
 
 @implementation YXAnnouncement
@@ -132,6 +133,16 @@ static NSString *YXAnnFormatPublishedAt(NSString *raw) {
     a.displayTime = customTime.length ? customTime : a.publishedAtText;
 
     a.body = [dict[@"body"] isKindOfClass:[NSString class]] ? (NSString *)dict[@"body"] : @"";
+
+    id pinnedRaw = dict[@"pinned"];
+    if ([pinnedRaw isKindOfClass:[NSNumber class]]) {
+        a.pinned = [(NSNumber *)pinnedRaw boolValue];
+    } else if ([pinnedRaw isKindOfClass:[NSString class]]) {
+        NSString *p = [[(NSString *)pinnedRaw stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] lowercaseString];
+        a.pinned = ([p isEqualToString:@"true"] || [p isEqualToString:@"1"] || [p isEqualToString:@"yes"]);
+    } else {
+        a.pinned = NO;
+    }
     return a;
 }
 
@@ -179,7 +190,14 @@ static NSString *YXAnnFormatPublishedAt(NSString *raw) {
         if (a) [items addObject:a];
         index++;
     }
-    return items.copy;
+    // 置顶公告排在最前面，其余保持云端原有顺序
+    NSMutableArray<YXAnnouncement *> *pinned = [NSMutableArray array];
+    NSMutableArray<YXAnnouncement *> *normal = [NSMutableArray array];
+    for (YXAnnouncement *a in items) {
+        if (a.pinned) [pinned addObject:a];
+        else [normal addObject:a];
+    }
+    return [[pinned arrayByAddingObjectsFromArray:normal] copy];
 }
 
 - (NSArray<YXAnnouncement *> *)cachedAnnouncements {
@@ -351,11 +369,14 @@ static NSString *YXAnnFormatPublishedAt(NSString *raw) {
 
 - (void)configureWithAnnouncement:(YXAnnouncement *)announcement {
     self.titleLabel.text = announcement.title;
+    NSString *meta = announcement.authorsText ?: @"";
     if (announcement.displayTime.length) {
-        self.metaLabel.text = [NSString stringWithFormat:@"%@ · %@", announcement.authorsText, announcement.displayTime];
-    } else {
-        self.metaLabel.text = announcement.authorsText;
+        meta = [NSString stringWithFormat:@"%@ · %@", meta, announcement.displayTime];
     }
+    if (announcement.pinned) {
+        meta = [NSString stringWithFormat:@"置顶 · %@", meta];
+    }
+    self.metaLabel.text = meta;
     NSString *body = [announcement.body stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
     self.bodyLabel.text = body;
     self.bodyLabel.hidden = (body.length == 0);
@@ -371,6 +392,8 @@ static NSString *YXAnnFormatPublishedAt(NSString *raw) {
 @property (nonatomic, strong) UITextField *authorsField;
 @property (nonatomic, strong) UITextField *timeField;
 @property (nonatomic, strong) UITextView *bodyView;
+@property (nonatomic, strong) UISwitch *pinSwitch;
+@property (nonatomic, assign) NSInteger existingPinnedCount;
 @end
 
 @implementation YXAnnouncementEditorViewController
@@ -460,7 +483,32 @@ static NSArray<NSString *> *YXAnnounceEditorParseAuthors(NSString *raw) {
     self.bodyView.textContainerInset = UIEdgeInsetsMake(10, 8, 10, 8);
     [self.bodyView.heightAnchor constraintEqualToConstant:200].active = YES;
 
+    UIView *pinRow = [UIView new];
+    pinRow.translatesAutoresizingMaskIntoConstraints = NO;
+    UILabel *pinLabel = [UILabel new];
+    pinLabel.translatesAutoresizingMaskIntoConstraints = NO;
+    pinLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightRegular];
+    pinLabel.textColor = [UIColor labelColor];
+    pinLabel.text = self.existingPinnedCount >= 3 ? @"置顶这条公告（已达上限 3 条）" : @"置顶这条公告";
+    UISwitch *pinSwitch = [UISwitch new];
+    pinSwitch.translatesAutoresizingMaskIntoConstraints = NO;
+    pinSwitch.on = NO;
+    pinSwitch.enabled = (self.existingPinnedCount < 3);
+    [pinSwitch addTarget:self action:@selector(onPinSwitchChanged:) forControlEvents:UIControlEventValueChanged];
+    self.pinSwitch = pinSwitch;
+    [pinRow addSubview:pinLabel];
+    [pinRow addSubview:pinSwitch];
+    [NSLayoutConstraint activateConstraints:@[
+        [pinRow.heightAnchor constraintEqualToConstant:40],
+        [pinLabel.leadingAnchor constraintEqualToAnchor:pinRow.leadingAnchor constant:2],
+        [pinLabel.centerYAnchor constraintEqualToAnchor:pinRow.centerYAnchor],
+        [pinSwitch.trailingAnchor constraintEqualToAnchor:pinRow.trailingAnchor constant:-2],
+        [pinSwitch.centerYAnchor constraintEqualToAnchor:pinRow.centerYAnchor],
+        [pinLabel.trailingAnchor constraintLessThanOrEqualToAnchor:pinSwitch.leadingAnchor constant:-10],
+    ]];
+
     [form addArrangedSubview:[self groupWithLabel:@"标题" control:self.titleField]];
+    [form addArrangedSubview:pinRow];
     [form addArrangedSubview:[self groupWithLabel:@"发布作者" control:self.authorsField]];
     [form addArrangedSubview:[self groupWithLabel:@"时间" control:self.timeField]];
     [form addArrangedSubview:[self groupWithLabel:@"正文" control:self.bodyView]];
@@ -475,6 +523,13 @@ static NSArray<NSString *> *YXAnnounceEditorParseAuthors(NSString *raw) {
         [form.trailingAnchor constraintEqualToAnchor:scroll.frameLayoutGuide.trailingAnchor constant:-18],
         [form.bottomAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.bottomAnchor constant:-24],
     ]];
+}
+
+- (void)onPinSwitchChanged:(UISwitch *)sender {
+    if (sender.isOn && self.existingPinnedCount >= 3) {
+        sender.on = NO;
+        [self showAlertWithTitle:@"无法置顶" message:@"最多只能置顶 3 条公告，请先取消其他公告的置顶"];
+    }
 }
 
 - (void)onCancelTapped {
@@ -503,12 +558,14 @@ static NSArray<NSString *> *YXAnnounceEditorParseAuthors(NSString *raw) {
     NSArray<NSString *> *authors = YXAnnounceEditorParseAuthors(self.authorsField.text);
     NSString *time = [self.timeField.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
 
+    BOOL pinned = self.pinSwitch.isOn && self.pinSwitch.enabled;
     self.navigationItem.rightBarButtonItem.enabled = NO;
     __weak typeof(self) weakSelf = self;
     [[YXAnnouncementAdmin shared] addAnnouncementWithTitle:title
                                                    authors:authors.count ? authors : nil
                                                       time:time.length ? time : nil
                                                       body:body
+                                                    pinned:pinned
                                                 completion:^(BOOL success, NSData * _Nullable updatedData, NSString * _Nullable message) {
         YXAnnouncementEditorViewController *strongSelf = weakSelf;
         if (!strongSelf) return;
@@ -763,6 +820,11 @@ static NSArray<NSString *> *YXAnnounceEditorParseAuthors(NSString *raw) {
 
 - (void)presentAnnouncementEditor {
     YXAnnouncementEditorViewController *editor = [YXAnnouncementEditorViewController new];
+    NSInteger pinnedCount = 0;
+    for (YXAnnouncement *item in self.items) {
+        if (item.pinned) pinnedCount++;
+    }
+    editor.existingPinnedCount = pinnedCount;
     __weak typeof(self) weakSelf = self;
     editor.onPublished = ^(NSData *updatedData) {
         YXAnnouncementsViewController *strongSelf = weakSelf;

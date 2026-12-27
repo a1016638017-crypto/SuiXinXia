@@ -1,13 +1,13 @@
 {
-  "latest_version": "2.11.0",
+  "latest_version": "2.12.0",
   "minimum_version": "0",
   "force": false,
   "enabled": true,
   "download_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/latest",
-  "ipa_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/download/v2.11.0/SuiXinXia-v2.11.0-unsigned.ipa",
-  "ipa_name": "SuiXinXia-v2.11.0-unsigned.ipa",
-  "ipa_size": 947712,
-  "ipa_sha256": "42624102cba389818e88ef35d65f1839eef6fba7362b8a0508c1ccd95e154535",
-  "release_notes": "开发者验证改为独立密钥文件与云端校验值对比，不再需要填写 GitHub Token；通过后可新增/删除云公告。",
+  "ipa_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/download/v2.12.0/SuiXinXia-v2.12.0-unsigned.ipa",
+  "ipa_name": "SuiXinXia-v2.12.0-unsigned.ipa",
+  "ipa_size": 950055,
+  "ipa_sha256": "96ba29c77516c6053168a247743f802883d6e0da7d7d6f909670ae9c099d844e",
+  "release_notes": "云公告新增置顶功能：发布时可选择是否置顶，置顶公告排在列表最前，最多同时置顶 3 条。",
   "published_at": "2026-12-27"
 }

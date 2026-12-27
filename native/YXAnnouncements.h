@@ -15,6 +15,7 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, copy, readonly) NSString *publishedAtText;   // 发布时间（已格式化）
 @property (nonatomic, copy, readonly) NSString *displayTime;       // 自定义时间优先，否则发布时间
 @property (nonatomic, copy, readonly) NSString *body;
+@property (nonatomic, assign, readonly) BOOL pinned;               // 是否置顶（最多 3 条）
 @end
 
 @interface YXAnnouncementsManager : NSObject

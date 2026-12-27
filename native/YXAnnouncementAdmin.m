@@ -392,6 +392,7 @@ static NSString *YXAdminLatestCommitSHA(NSData *data) {
                          authors:(nullable NSArray<NSString *> *)authors
                             time:(nullable NSString *)time
                             body:(NSString *)body
+                          pinned:(BOOL)pinned
                       completion:(void (^)(BOOL, NSData * _Nullable, NSString * _Nullable))completion {
     if (!completion) return;
     NSString *cleanTitle = [title stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
@@ -426,6 +427,7 @@ static NSString *YXAdminLatestCommitSHA(NSData *data) {
     if (authors.count > 0) item[@"authors"] = authors;
     NSString *cleanTime = [time stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
     if (cleanTime.length > 0) item[@"time"] = cleanTime;
+    if (pinned) item[@"pinned"] = @YES;
 
     NSString *token = self.verifiedToken;
     __weak typeof(self) weakSelf = self;
@@ -437,6 +439,26 @@ static NSString *YXAdminLatestCommitSHA(NSData *data) {
             return;
         }
         NSMutableArray *list = [doc[@"announcements"] mutableCopy];
+        if (pinned) {
+            NSInteger pinnedCount = 0;
+            for (id existing in list) {
+                if ([existing isKindOfClass:[NSDictionary class]]) {
+                    id p = ((NSDictionary *)existing)[@"pinned"];
+                    BOOL isPinned = NO;
+                    if ([p isKindOfClass:[NSNumber class]]) {
+                        isPinned = [p boolValue];
+                    } else if ([p isKindOfClass:[NSString class]]) {
+                        NSString *pText = [(NSString *)p lowercaseString];
+                        isPinned = [pText isEqualToString:@"true"] || [pText isEqualToString:@"1"];
+                    }
+                    if (isPinned) pinnedCount++;
+                }
+            }
+            if (pinnedCount >= 3) {
+                completion(NO, nil, @"最多只能置顶 3 条公告，请先取消其他公告的置顶");
+                return;
+            }
+        }
         [list insertObject:item atIndex:0];
         doc[@"announcements"] = list;
         [strongSelf putDocument:doc token:token sha:sha message:@"chore: add cloud announcement" completion:completion];

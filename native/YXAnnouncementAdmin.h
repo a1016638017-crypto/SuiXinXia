@@ -25,6 +25,7 @@ NS_ASSUME_NONNULL_BEGIN
                          authors:(nullable NSArray<NSString *> *)authors
                             time:(nullable NSString *)time
                             body:(NSString *)body
+                          pinned:(BOOL)pinned
                       completion:(void (^)(BOOL success, NSData * _Nullable updatedData, NSString * _Nullable message))completion;
 
 /// 按 id 删除一条云公告并覆盖上传 announcements.json
