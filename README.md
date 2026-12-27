@@ -1,8 +1,15 @@
-# 随心下 · 纯 Objective-C 全功能版 v2.13.0（Linux 交叉编译直出未签名 IPA）
+# 随心下 · 纯 Objective-C 全功能版 v2.14.0（Linux 交叉编译直出未签名 IPA）
 
 > 源码仓库：https://github.com/a1016638017-crypto/SuiXinXia （公开仓库，AGPL-3.0-or-later；完整源码同时随安装包附带「随心下-ObjC版源码.zip」）
 >
-> 版本号：`CFBundleShortVersionString = 2.13.0`，`CFBundleVersion = 48`（定义在 `native/Info.plist`；App 内「设置 › 版本」直接读取 Info.plist 显示，不再写死）。以后升版本只改 `Info.plist` 这两个字段即可。
+> 版本号：`CFBundleShortVersionString = 2.14.0`，`CFBundleVersion = 49`（定义在 `native/Info.plist`；App 内「设置 › 版本」直接读取 Info.plist 显示，不再写死）。以后升版本只改 `Info.plist` 这两个字段即可。
+
+## v2.14.0 更新（网盘文件目录系统全面重构）
+
+- 网盘分享文件页改用大标题、固定胶囊路径条、平台分享信息卡、彩色文件类型图标列表与底部悬浮操作栏；补充加载 / 空目录 / 搜索无结果 / 加载失败占位与重试。
+- 目录加载增加请求序号防串页和目录缓存，返回上级秒开并后台静默刷新，刷新失败保留现有列表；文件夹优先并按名称自然排序。
+- 多选与全选支持文件夹；全部下载 / 下载所选会递归展开文件夹，长按提供打开文件夹、下载、在线播放、复制直链等快捷操作，批量取链支持取消。
+- 版本号 `2.14.0`（构建 `49`）。
 
 ## v2.13.0 更新（云公告界面、编辑整合与验证状态保留）
 
