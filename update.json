@@ -1,13 +1,13 @@
 {
-  "latest_version": "2.13.0",
+  "latest_version": "2.14.0",
   "minimum_version": "0",
   "force": false,
   "enabled": true,
   "download_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/latest",
-  "ipa_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/download/v2.13.0/SuiXinXia-v2.13.0-unsigned.ipa",
-  "ipa_name": "SuiXinXia-v2.13.0-unsigned.ipa",
-  "ipa_size": 962770,
-  "ipa_sha256": "4ee42e18570b723d7fc047c50d3b27591dd2d4b6063daaf742813f5129a49630",
-  "release_notes": "优化云公告新增/编辑界面；公告详情右上角改为编辑，可修改内容、删除与设置置顶；开发者验证状态跨版本保留，无需重复验证。",
+  "ipa_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/download/v2.14.0/SuiXinXia-v2.14.0-unsigned.ipa",
+  "ipa_name": "SuiXinXia-v2.14.0-unsigned.ipa",
+  "ipa_size": 986368,
+  "ipa_sha256": "9016c72bba6af15f4d91109a18c642a15c7bc3bbdcbd76d54bf5187552ca4203",
+  "release_notes": "全面重构网盘文件目录浏览：新界面、路径条、彩色文件类型图标；修复快速切换目录串页并加入缓存；支持文件夹多选与递归下载、长按快捷菜单、加载/空/错误状态和可取消批量任务。",
   "published_at": "2026-12-27"
 }
