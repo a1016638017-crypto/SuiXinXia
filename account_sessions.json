@@ -1,11 +1,17 @@
 {
   "version" : 1,
-  "updated_at" : "2026-12-27T23:22:45+08:00",
+  "updated_at" : "2026-12-27T23:23:57+08:00",
   "sessions" : {
     "王总CEO" : {
       "session_id" : "D93781E8-2C62-4CAD-B0C9-FA46E5EAD619",
       "device_id" : "49EAF380-81E4-4518-AF7A-129D5465ACCD",
       "login_at" : "2026-12-27T23:15:17+08:00",
+      "device_name" : "iPhone"
+    },
+    "001" : {
+      "session_id" : "5733AFBB-65E9-4397-877E-8DB2625202EE",
+      "device_id" : "E2850CAA-06B3-457C-B429-FCCD12645A44",
+      "login_at" : "2026-12-27T23:23:57+08:00",
       "device_name" : "iPhone"
     }
   }
