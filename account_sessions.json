@@ -1,12 +1,7 @@
 {
   "version" : 1,
-  "updated_at" : "2026-12-27T22:59:03+08:00",
+  "updated_at" : "2026-12-27T22:59:13+08:00",
   "sessions" : {
-    "😂" : {
-      "session_id" : "52215BE4-2415-448E-89DC-044DF924DB55",
-      "device_id" : "E2850CAA-06B3-457C-B429-FCCD12645A44",
-      "login_at" : "2026-12-27T22:59:01+08:00",
-      "device_name" : "iPhone"
-    }
+
   }
 }
