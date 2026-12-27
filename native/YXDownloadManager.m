@@ -953,6 +953,8 @@ NSInteger YXDefaultDownloadThreads(void) {
     if ([self.delegate respondsToSelector:@selector(downloadManagerDidFinishTask:)]) {
         [self.delegate downloadManagerDidFinishTask:task];
     }
+    [[NSNotificationCenter defaultCenter] postNotificationName:@"YXDownloadManagerDidFinishTaskNotification"
+                                                        object:task];
 
     // 动图（实况照片）图片：自动补下动态原片，开关打开时合成为实况照片存入相册
     if (task.motionURLString.length) {

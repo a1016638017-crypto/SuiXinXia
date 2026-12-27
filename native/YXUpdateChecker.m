@@ -8,7 +8,14 @@
 //
 
 #import "YXUpdateChecker.h"
+#import "YXDownloadManager.h"
+#import "YXUI.h"
 #import <UIKit/UIKit.h>
+#import <CommonCrypto/CommonDigest.h>
+
+static NSString *const kYXDownloadFinishedNotification = @"YXDownloadManagerDidFinishTaskNotification";
+static NSString *const kYXUpdateSourceLabel            = @"应用更新";
+static NSString *const kYXPendingHashesKey             = @"YXUpdatePendingHashes";
 
 static NSString *const kYXManifestURL =
     @"https://raw.githubusercontent.com/a1016638017-crypto/SuiXinXia/main/update.json";
@@ -26,6 +33,7 @@ static const NSTimeInterval kYXAutoCheckCooldown      = 5.0;
 @property (nonatomic, assign) BOOL checking;
 @property (nonatomic, assign) BOOL presenting;
 @property (nonatomic, assign) NSTimeInterval lastAutoCheckTime;
+@property (nonatomic, assign) BOOL finishObserverRegistered;
 @end
 
 @implementation YXUpdateChecker
@@ -45,9 +53,19 @@ static const NSTimeInterval kYXAutoCheckCooldown      = 5.0;
 
 #pragma mark - 入口
 
+- (void)ensureFinishObserver {
+    if (self.finishObserverRegistered) return;
+    self.finishObserverRegistered = YES;
+    [[NSNotificationCenter defaultCenter] addObserver:self
+                                             selector:@selector(handleDownloadFinishedNotification:)
+                                                 name:kYXDownloadFinishedNotification
+                                               object:nil];
+}
+
 - (void)start {
     static dispatch_once_t startOnce;
     dispatch_once(&startOnce, ^{
+        [self ensureFinishObserver];
         // 延迟 1 秒，避免和启动动画/首屏加载抢焦点
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)),
                        dispatch_get_main_queue(), ^{
@@ -149,14 +167,32 @@ static const NSTimeInterval kYXAutoCheckCooldown      = 5.0;
         }
         NSString *latest = [tag hasPrefix:@"v"] ? [tag substringFromIndex:1] : tag;
 
-        completion(@{
+        NSMutableDictionary *result = [NSMutableDictionary dictionaryWithDictionary:@{
             @"latest_version": latest,
             @"minimum_version": @"0",
             @"force": @NO,
             @"enabled": @YES,
             @"download_url": [api[@"html_url"] isKindOfClass:NSString.class] ? api[@"html_url"] : @"",
             @"release_notes": [api[@"body"] isKindOfClass:NSString.class] ? api[@"body"] : @""
-        });
+        }];
+        NSArray *assets = [api[@"assets"] isKindOfClass:NSArray.class] ? api[@"assets"] : @[];
+        for (NSDictionary *asset in assets) {
+            if (![asset isKindOfClass:NSDictionary.class]) continue;
+            NSString *assetName = [asset[@"name"] isKindOfClass:NSString.class] ? asset[@"name"] : @"";
+            NSString *assetURL = [asset[@"browser_download_url"] isKindOfClass:NSString.class] ? asset[@"browser_download_url"] : @"";
+            if (assetURL.length == 0 || ![assetName.lowercaseString hasSuffix:@".ipa"]) continue;
+            result[@"ipa_url"] = assetURL;
+            result[@"ipa_name"] = assetName;
+            if ([asset[@"size"] respondsToSelector:@selector(longLongValue)]) result[@"ipa_size"] = @([asset[@"size"] longLongValue]);
+            NSString *digest = [asset[@"digest"] isKindOfClass:NSString.class] ? asset[@"digest"] : @"";
+            if (digest.length) {
+                NSString *hex = digest;
+                if ([hex.lowercaseString hasPrefix:@"sha256:"]) hex = [hex substringFromIndex:7];
+                if (hex.length == 64) result[@"ipa_sha256"] = hex;
+            }
+            break;
+        }
+        completion(result);
     }];
 }
 
@@ -257,11 +293,11 @@ static const NSTimeInterval kYXAutoCheckCooldown      = 5.0;
                                               style:UIAlertActionStyleDefault
                                             handler:^(UIAlertAction * _Nonnull action) {
         weakSelf.presenting = NO;
-        NSString *urlStr = [info[@"download_url"] isKindOfClass:NSString.class] ? info[@"download_url"] : @"";
-        NSURL *url = [NSURL URLWithString:urlStr];
-        if (url && url.scheme.length > 0) {
-            [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:nil];
-        }
+        // 等当前弹窗完全收起后再继续，避免「Presenting view controller」警告
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)),
+                       dispatch_get_main_queue(), ^{
+            [weakSelf startUpdateDownloadWithInfo:info];
+        });
     }]];
 
     if (!force) {
@@ -274,6 +310,221 @@ static const NSTimeInterval kYXAutoCheckCooldown      = 5.0;
 
     self.presenting = YES;
     [top presentViewController:alert animated:YES completion:nil];
+}
+
+#pragma mark - 应用内下载更新包（GitHub Release 附件直链 → 多线程下载器）
+
+- (void)startUpdateDownloadWithInfo:(NSDictionary *)info {
+    NSString *ipaURLStr = [info[@"ipa_url"] isKindOfClass:NSString.class] ? info[@"ipa_url"] : @"";
+    NSURL *ipaURL = [NSURL URLWithString:ipaURLStr];
+    BOOL validAsset = ipaURL && ipaURL.absoluteString.length > 0 &&
+        ([ipaURL.scheme.lowercaseString isEqualToString:@"https"] || [ipaURL.scheme.lowercaseString isEqualToString:@"http"]);
+
+    if (!validAsset) {
+        // 清单里没有 ipa_url（如旧清单或 raw 清单字段不全）：匿名请求 GitHub Releases API 解析附件直链
+        NSString *downloadURL = [info[@"download_url"] isKindOfClass:NSString.class] ? info[@"download_url"] : @"";
+        if ([downloadURL.lowercaseString hasSuffix:@".ipa"] && [NSURL URLWithString:downloadURL].scheme.length > 0) {
+            NSMutableDictionary *fixed = [info mutableCopy] ?: [NSMutableDictionary dictionary];
+            fixed[@"ipa_url"] = downloadURL;
+            [self startUpdateDownloadWithInfo:fixed];
+            return;
+        }
+        if (!info[@"_resolvedFromAPI"]) {
+            __weak typeof(self) weakSelf = self;
+            [self fetchReleaseAPI:^(NSDictionary * _Nullable apiInfo) {
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    if (apiInfo[@"ipa_url"] && [apiInfo[@"ipa_url"] isKindOfClass:NSString.class]) {
+                        NSMutableDictionary *merged = [info mutableCopy] ?: [NSMutableDictionary dictionary];
+                        [apiInfo enumerateKeysAndObjectsUsingBlock:^(id key, id obj, BOOL *stop) {
+                            if (![key isEqual:@"download_url"] || !merged[key]) merged[key] = obj;
+                        }];
+                        merged[@"_resolvedFromAPI"] = @YES;
+                        [weakSelf startUpdateDownloadWithInfo:merged];
+                    } else {
+                        NSURL *url = [NSURL URLWithString:downloadURL];
+                        if (url && url.scheme.length > 0) {
+                            [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:nil];
+                        } else {
+                            [weakSelf showSimpleAlert:@"无法获取更新" message:@"版本清单没有提供安装包直链，请稍后重试。"];
+                        }
+                    }
+                });
+            }];
+            return;
+        }
+        NSURL *url = [NSURL URLWithString:downloadURL];
+        if (url && url.scheme.length > 0) {
+            [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:nil];
+        } else {
+            [self showSimpleAlert:@"无法获取更新" message:@"版本清单没有提供安装包直链，请稍后重试。"];
+        }
+        return;
+    }
+
+    [self ensureFinishObserver];
+
+    NSString *name = [info[@"ipa_name"] isKindOfClass:NSString.class] ? info[@"ipa_name"] : @"";
+    if (name.length == 0) name = ipaURL.lastPathComponent;
+    if (name.length == 0) name = @"SuiXinXia-unsigned.ipa";
+
+    long long expectedSize = 0;
+    id sizeObj = info[@"ipa_size"];
+    if ([sizeObj respondsToSelector:@selector(longLongValue)]) {
+        expectedSize = [sizeObj longLongValue];
+    }
+
+    // 同名更新包已经下过：不重复占用带宽，直接切到下载页提示
+    NSString *existing = [[[YXDownloadManager shared] downloadDirectory] stringByAppendingPathComponent:name];
+    if ([[NSFileManager defaultManager] fileExistsAtPath:existing]) {
+        [self switchToDownloadsTab];
+        YXShowToast([self topViewController], @"更新包已下载，可在下载页查看");
+        return;
+    }
+    for (YXTask *t in [[YXDownloadManager shared].tasks copy]) {
+        if ([t.source isEqualToString:kYXUpdateSourceLabel] &&
+            (t.state == YXTaskStateQueued || t.state == YXTaskStateRunning || t.state == YXTaskStatePaused)) {
+            [self switchToDownloadsTab];
+            YXShowToast([self topViewController], @"更新包正在下载中，可在下载页查看进度");
+            return;
+        }
+    }
+
+    // 先探测直链：拿真实文件大小与是否支持 Range；totalBytes 为 0 时下载引擎不会拆多线程分片
+    UIViewController *top = [self topViewController];
+    YXShowToast(top, @"正在获取更新包直链…");
+    __weak typeof(self) weakSelf = self;
+    [[YXDownloadManager shared] probeURL:ipaURLStr completion:^(NSDictionary * _Nullable probe, NSString * _Nullable errorMessage) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            __strong typeof(weakSelf) selfRef = weakSelf;
+            if (!selfRef) return;
+            if (!probe || errorMessage.length) {
+                [selfRef showSimpleAlert:@"更新包下载失败"
+                                 message:[NSString stringWithFormat:@"无法连接安装包直链：%@\n请检查网络后重试。", errorMessage.length ? errorMessage : @"没有响应"]];
+                return;
+            }
+            long long realSize = [probe[@"size"] isKindOfClass:NSNumber.class] ? [probe[@"size"] longLongValue] : 0;
+            if (realSize <= 0) realSize = expectedSize;
+            NSString *probeName = [probe[@"fileName"] isKindOfClass:NSString.class] ? probe[@"fileName"] : @"";
+            NSString *finalName = (probeName.length && ![probeName isEqualToString:@"download"]) ? probeName : name;
+            BOOL acceptsRanges = [probe[@"acceptsRanges"] isKindOfClass:NSNumber.class] ? [probe[@"acceptsRanges"] boolValue] : NO;
+
+            NSString *shaRaw = [info[@"ipa_sha256"] isKindOfClass:NSString.class] ? (NSString *)info[@"ipa_sha256"] : @"";
+            NSString *sha = [shaRaw lowercaseString];
+            if (sha.length == 64) {
+                NSMutableDictionary *map = [[[NSUserDefaults standardUserDefaults] dictionaryForKey:kYXPendingHashesKey] mutableCopy] ?: [NSMutableDictionary dictionary];
+                map[finalName] = sha;
+                [[NSUserDefaults standardUserDefaults] setObject:map forKey:kYXPendingHashesKey];
+            }
+
+            NSInteger threads = acceptsRanges ? MIN(MAX(YXDefaultDownloadThreads(), 1), 8) : 1;
+            [selfRef ensureFinishObserver];
+            UIViewController *downloadsVC = [selfRef switchToDownloadsTab];
+            YXTask *task = [[YXDownloadManager shared] startTaskWithURL:ipaURLStr
+                                                              fileName:finalName
+                                                            totalBytes:realSize
+                                                                source:kYXUpdateSourceLabel
+                                                               threads:threads
+                                                              audioURL:nil
+                                                             audioSize:0
+                                                               headers:nil
+                                                          audioHeaders:nil];
+            YXShowToast(downloadsVC, [NSString stringWithFormat:@"已开始下载更新包（%ld 线程）", (long)task.threads]);
+        });
+    }];
+}
+
+- (UIViewController *)switchToDownloadsTab {
+    UIWindow *keyWindow = nil;
+    for (UIWindow *w in UIApplication.sharedApplication.windows) {
+        if (w.isKeyWindow) { keyWindow = w; break; }
+    }
+    UIViewController *root = keyWindow.rootViewController;
+    if ([root isKindOfClass:UITabBarController.class]) {
+        UITabBarController *tab = (UITabBarController *)root;
+        tab.selectedIndex = 2;
+        UIViewController *selected = tab.selectedViewController;
+        if ([selected isKindOfClass:UINavigationController.class]) {
+            return ((UINavigationController *)selected).topViewController ?: selected;
+        }
+        return selected ?: tab;
+    }
+    return [self topViewController];
+}
+
+- (void)handleDownloadFinishedNotification:(NSNotification *)note {
+    id obj = note.object;
+    if (![obj isKindOfClass:YXTask.class]) return;
+    YXTask *task = (YXTask *)obj;
+    if (![task.source isEqualToString:kYXUpdateSourceLabel]) return;
+
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (task.state == YXTaskStateCompleted) {
+            [self verifyDownloadedUpdateTask:task];
+        } else if (task.state == YXTaskStateFailed) {
+            [self showSimpleAlert:@"更新包下载失败"
+                          message:(task.errorMessage.length ? task.errorMessage : @"请检查网络后重试，或重新点「检查更新」再点「立即更新」。")];
+        }
+    });
+}
+
+- (void)verifyDownloadedUpdateTask:(YXTask *)task {
+    NSURL *fileURL = [[YXDownloadManager shared] localURLForTask:task];
+    if (!fileURL) return;
+
+    NSDictionary *map = [[NSUserDefaults standardUserDefaults] dictionaryForKey:kYXPendingHashesKey];
+    NSString *expected = map[task.fileName] ?: map[fileURL.lastPathComponent];
+    expected = [expected isKindOfClass:NSString.class] ? expected.lowercaseString : @"";
+
+    if (expected.length == 64) {
+        NSString *actual = [self sha256OfFileAtPath:fileURL.path];
+        if (actual.length == 64 && ![actual isEqualToString:expected]) {
+            [[YXDownloadManager shared] deleteTask:task removeFile:YES];
+            [self showSimpleAlert:@"更新包校验失败"
+                          message:@"安装包与版本清单的 SHA-256 不一致，已删除该文件。请稍后重新检查更新。"];
+            return;
+        }
+    }
+
+    [self showSimpleAlert:@"更新包已下载完成"
+                  message:[NSString stringWithFormat:@"%@\n\n请到「下载」页点击该任务，选择「共享 / 用其他应用打开」，再用签名工具（ESign、SideStore、AltStore 等）安装。", task.fileName ?: @""]];
+}
+
+- (NSString *)sha256OfFileAtPath:(NSString *)path {
+    NSFileHandle *fh = [NSFileHandle fileHandleForReadingAtPath:path];
+    if (!fh) return nil;
+    CC_SHA256_CTX ctx;
+    CC_SHA256_Init(&ctx);
+    while (YES) {
+        @autoreleasepool {
+            NSData *chunk = [fh readDataOfLength:1024 * 1024];
+            if (chunk.length == 0) break;
+            CC_SHA256_Update(&ctx, chunk.bytes, (CC_LONG)chunk.length);
+        }
+    }
+    [fh closeFile];
+    unsigned char digest[CC_SHA256_DIGEST_LENGTH];
+    CC_SHA256_Final(digest, &ctx);
+    NSMutableString *hex = [NSMutableString stringWithCapacity:CC_SHA256_DIGEST_LENGTH * 2];
+    for (int i = 0; i < CC_SHA256_DIGEST_LENGTH; i++) {
+        [hex appendFormat:@"%02x", digest[i]];
+    }
+    return hex;
+}
+
+- (void)showSimpleAlert:(NSString *)title message:(NSString *)message {
+    UIViewController *top = [self topViewController];
+    if (!top || top.presentedViewController) {
+        // 正在切换弹窗时稍后再试
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            [self showSimpleAlert:title message:message];
+        });
+        return;
+    }
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:title
+                                                               message:message
+                                                        preferredStyle:UIAlertControllerStyleAlert];
+    [a addAction:[UIAlertAction actionWithTitle:@"知道了" style:UIAlertActionStyleCancel handler:nil]];
+    [top presentViewController:a animated:YES completion:nil];
 }
 
 - (UIViewController *)topViewController {

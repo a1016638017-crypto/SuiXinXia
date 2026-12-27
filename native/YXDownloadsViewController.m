@@ -13,6 +13,7 @@
 @property (nonatomic, strong) UILabel *nameLabel;
 @property (nonatomic, strong) UIProgressView *progressBar;
 @property (nonatomic, strong) UILabel *statusLabel;
+@property (nonatomic, strong) NSLayoutConstraint *progressHeightConstraint;
 - (void)configureWithTask:(YXTask *)task;
 @end
 
@@ -30,14 +31,16 @@
 
         self.progressBar = [UIProgressView new];
         self.progressBar.progressTintColor = YXAccentColor();
-        [self.progressBar.heightAnchor constraintEqualToConstant:4].active = YES;
+        self.progressBar.translatesAutoresizingMaskIntoConstraints = NO;
+        self.progressHeightConstraint = [self.progressBar.heightAnchor constraintEqualToConstant:4];
+        self.progressHeightConstraint.active = YES;
 
         self.statusLabel = [UILabel new];
         self.statusLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleSubheadline];
         self.statusLabel.textColor = [UIColor secondaryLabelColor];
         self.statusLabel.numberOfLines = 2;
 
-        // 用纵向 StackView 排版：已完成时进度条隐藏会自动收起，文字整体上下居中，不再固定 92 高度导致偏上
+        // 纵向 StackView + 上下等距居中：标题与状态行整体严格垂直居中，卡片高度紧贴内容，不再出现底部留白
         UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:@[self.nameLabel, self.progressBar, self.statusLabel]];
         stack.translatesAutoresizingMaskIntoConstraints = NO;
         stack.axis = UILayoutConstraintAxisVertical;
@@ -48,10 +51,12 @@
 
         UILayoutGuide *margins = self.contentView.layoutMarginsGuide;
         [NSLayoutConstraint activateConstraints:@[
-            [stack.topAnchor constraintEqualToAnchor:self.contentView.topAnchor constant:14],
+            [stack.centerYAnchor constraintEqualToAnchor:self.contentView.centerYAnchor],
+            [stack.topAnchor constraintGreaterThanOrEqualToAnchor:self.contentView.topAnchor constant:16],
+            [stack.bottomAnchor constraintLessThanOrEqualToAnchor:self.contentView.bottomAnchor constant:-16],
             [stack.leadingAnchor constraintEqualToAnchor:margins.leadingAnchor],
             [stack.trailingAnchor constraintEqualToAnchor:margins.trailingAnchor],
-            [stack.bottomAnchor constraintEqualToAnchor:self.contentView.bottomAnchor constant:-14],
+            [self.contentView.heightAnchor constraintEqualToAnchor:stack.heightAnchor constant:32],
         ]];
     }
     return self;
@@ -60,7 +65,9 @@
 - (void)configureWithTask:(YXTask *)task {
     self.nameLabel.text = task.fileName;
     self.progressBar.progress = (float)task.progress;
-    self.progressBar.hidden = (task.state == YXTaskStateCompleted);
+    BOOL hideProgress = (task.state == YXTaskStateCompleted);
+    self.progressBar.hidden = hideProgress;
+    self.progressHeightConstraint.constant = hideProgress ? 0 : 4;
     self.statusLabel.textColor = [UIColor secondaryLabelColor];
 
     switch (task.state) {

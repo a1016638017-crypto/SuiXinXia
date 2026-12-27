@@ -308,29 +308,127 @@ static NSString *const kYXUA = @"Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Ma
 
 #pragma mark - QQ 音乐
 
++ (NSString *)qqRandomHex36 {
+    static const char *chars = "0123456789abcdef";
+    char buf[37];
+    for (int i = 0; i < 36; i++) buf[i] = chars[arc4random_uniform(16)];
+    buf[36] = '\0';
+    return [NSString stringWithUTF8String:buf];
+}
+
 + (void)searchQQ:(NSString *)q completion:(void (^)(NSArray *songs, NSString *error))completion {
-    NSURL *url = [self urlWithBase:@"https://c.y.qq.com/soso/fcgi-bin/client_search_cp" items:@[
-        [NSURLQueryItem queryItemWithName:@"w" value:q],
-        [NSURLQueryItem queryItemWithName:@"p" value:@"1"],
-        [NSURLQueryItem queryItemWithName:@"n" value:@"20"],
-        [NSURLQueryItem queryItemWithName:@"format" value:@"json"],
-    ]];
-    [self fetchURL:url headers:@{@"Referer": @"https://y.qq.com/"} completion:^(NSData *data, NSInteger status, NSString *error) {
-        if (error.length) { completion(nil, error); return; }
+    // 旧版 c.y.qq.com/soso/fcgi-bin/client_search_cp 已返回 HTTP 500；
+    // 改用官方 musicu.fcg 的 DoSearchForQQMusicMobile（匿名可用）。
+    // 关键：每次请求必须带新的随机 QIMEI36，固定值会被风控返回 code=0 但空列表。
+    NSString *module = @"music.search.SearchCgiService";
+    NSString *method = @"DoSearchForQQMusicMobile";
+    NSString *nodeKey = [NSString stringWithFormat:@"%@.%@", module, method];
+    NSString *q36 = [self qqRandomHex36];
+    NSString *uid = [NSString stringWithFormat:@"%u", arc4random_uniform(900000000u) + 100000000u];
+    unsigned long long searchid =
+        (unsigned long long)(1 + arc4random_uniform(20)) * 18014398509481984ULL +
+        (unsigned long long)arc4random_uniform(4194304u) * 4294967296ULL +
+        (unsigned long long)((long long)([[NSDate date] timeIntervalSince1970] * 1000.0) % 86400000LL);
+    NSDictionary *payload = @{
+        @"comm": @{
+            @"cv": @13020508,
+            @"v": @13020508,
+            @"QIMEI36": q36,
+            @"ct": @"11",
+            @"tmeAppID": @"qqmusic",
+            @"format": @"json",
+            @"inCharset": @"utf-8",
+            @"outCharset": @"utf-8",
+            @"uid": uid,
+        },
+        nodeKey: @{
+            @"module": module,
+            @"method": method,
+            @"param": @{
+                @"searchid": [NSString stringWithFormat:@"%llu", searchid],
+                @"query": q ?: @"",
+                @"search_type": @0,
+                @"num_per_page": @20,
+                @"page_num": @1,
+                @"highlight": @1,
+                @"grp": @1,
+            },
+        },
+    };
+    NSData *body = [NSJSONSerialization dataWithJSONObject:payload options:0 error:nil];
+    NSURL *url = [NSURL URLWithString:@"https://u.y.qq.com/cgi-bin/musicu.fcg"];
+    NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:url
+                                                       cachePolicy:NSURLRequestReloadIgnoringLocalCacheData
+                                                   timeoutInterval:15];
+    req.HTTPMethod = @"POST";
+    req.HTTPBody = body;
+    [req setValue:kYXUA forHTTPHeaderField:@"User-Agent"];
+    [req setValue:@"https://y.qq.com/" forHTTPHeaderField:@"Referer"];
+    [req setValue:@"https://y.qq.com" forHTTPHeaderField:@"Origin"];
+    [req setValue:@"application/json" forHTTPHeaderField:@"Content-Type"];
+
+    [[[NSURLSession sharedSession] dataTaskWithRequest:req completionHandler:^(NSData *data, NSURLResponse *resp, NSError *err) {
+        NSInteger status = [resp isKindOfClass:[NSHTTPURLResponse class]] ? ((NSHTTPURLResponse *)resp).statusCode : 0;
         NSDictionary *json = [self jsonFromData:data];
-        NSArray *list = [json[@"data"][@"song"][@"list"] isKindOfClass:[NSArray class]] ? json[@"data"][@"song"][@"list"] : nil;
+        NSDictionary *node = [json[nodeKey] isKindOfClass:[NSDictionary class]] ? json[nodeKey] : nil;
+        NSDictionary *bodyDict = [node[@"data"][@"body"] isKindOfClass:[NSDictionary class]] ? node[@"data"][@"body"] : nil;
+        NSArray *list = [bodyDict[@"item_song"] isKindOfClass:[NSArray class]] ? bodyDict[@"item_song"] : nil;
+
         NSMutableArray *songs = [NSMutableArray array];
         for (NSDictionary *s in list) {
             if (![s isKindOfClass:[NSDictionary class]]) continue;
-            NSString *mid = [self str:s[@"songmid"]];
-            NSString *albumMid = [self str:s[@"albummid"]];
+            NSString *mid = [self str:s[@"mid"]];
+            if (mid.length == 0) continue;
+            NSString *rawName = [self str:s[@"title"]];
+            if (rawName.length == 0) rawName = [self str:s[@"name"]];
+            NSString *name = [self decodeEntities:rawName];
+            NSArray *singers = [s[@"singer"] isKindOfClass:[NSArray class]] ? s[@"singer"] : @[];
+            NSString *artist = [self decodeEntities:[self joinArtists:singers key:@"name"]];
+            NSDictionary *albumDict = [s[@"album"] isKindOfClass:[NSDictionary class]] ? s[@"album"] : @{};
+            NSString *albumRaw = [self str:albumDict[@"name"]];
+            if (albumRaw.length == 0) albumRaw = [self str:albumDict[@"title"]];
+            NSString *album = [self decodeEntities:albumRaw];
+            NSString *albumMid = [self str:albumDict[@"mid"]];
             NSString *cover = albumMid.length ? [NSString stringWithFormat:@"https://y.gtimg.cn/music/photo_new/T002R300x300M000%@.jpg", albumMid] : @"";
-            NSInteger payplay = [s[@"pay"][@"payplay"] isKindOfClass:[NSNumber class]] ? [s[@"pay"][@"payplay"] integerValue] : 0;
             double interval = [s[@"interval"] isKindOfClass:[NSNumber class]] ? [s[@"interval"] doubleValue] : 0;
-            NSDictionary *song = [self songWithID:mid name:[self str:s[@"songname"]] artist:[self joinArtists:(s[@"singer"] ?: @[]) key:@"name"] album:[self str:s[@"albumname"]] duration:interval source:@"qq" cover:cover vip:(payplay == 1) extra:@{@"songmid": mid}];
+            NSDictionary *pay = [s[@"pay"] isKindOfClass:[NSDictionary class]] ? s[@"pay"] : @{};
+            NSInteger payplay = [pay[@"pay_play"] isKindOfClass:[NSNumber class]] ? [pay[@"pay_play"] integerValue] : 0;
+            NSDictionary *song = [self songWithID:mid name:name artist:artist album:album duration:interval source:@"qq" cover:cover vip:(payplay == 1) extra:@{@"songmid": mid}];
             if (song) [songs addObject:song];
         }
-        completion(songs, nil);
+
+        if (!err && status >= 200 && status < 300 && songs.count > 0) {
+            dispatch_async(dispatch_get_main_queue(), ^{ if (completion) completion(songs, nil); });
+            return;
+        }
+        // 新接口被限流 / 空结果时，用仍可用的 smartbox 搜索兜底（最多 4 条）
+        [self searchQQSmartboxFallback:q completion:completion];
+    }] resume];
+}
+
++ (void)searchQQSmartboxFallback:(NSString *)q completion:(void (^)(NSArray *songs, NSString *error))completion {
+    NSURL *url = [self urlWithBase:@"https://c.y.qq.com/splcloud/fcgi-bin/smartbox_new.fcg" items:@[
+        [NSURLQueryItem queryItemWithName:@"key" value:q ?: @""],
+        [NSURLQueryItem queryItemWithName:@"format" value:@"json"],
+        [NSURLQueryItem queryItemWithName:@"inCharset" value:@"utf8"],
+        [NSURLQueryItem queryItemWithName:@"outCharset" value:@"utf-8"],
+        [NSURLQueryItem queryItemWithName:@"platform" value:@"yqq"],
+    ]];
+    [self fetchURL:url headers:@{@"Referer": @"https://y.qq.com/"} completion:^(NSData *data, NSInteger status, NSString *error) {
+        NSDictionary *json = [self jsonFromData:data];
+        NSArray *list = [json[@"data"][@"song"][@"itemlist"] isKindOfClass:[NSArray class]] ? json[@"data"][@"song"][@"itemlist"] : nil;
+        NSMutableArray *songs = [NSMutableArray array];
+        for (NSDictionary *s in list) {
+            if (![s isKindOfClass:[NSDictionary class]]) continue;
+            NSString *mid = [self str:s[@"mid"]];
+            if (mid.length == 0) continue;
+            NSString *name = [self decodeEntities:[self str:s[@"name"]]];
+            NSString *artist = [self decodeEntities:[self str:s[@"singer"]]];
+            NSDictionary *song = [self songWithID:mid name:name artist:artist album:@"" duration:0 source:@"qq" cover:@"" vip:NO extra:@{@"songmid": mid}];
+            if (song) [songs addObject:song];
+        }
+        if (songs.count > 0) { if (completion) completion(songs, nil); return; }
+        if (completion) completion(nil, @"QQ 音乐搜索暂时不可用，请稍后再试");
     }];
 }
 
