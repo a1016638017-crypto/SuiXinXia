@@ -2,7 +2,7 @@
   "version": 1,
   "algorithm": "PBKDF2-HMAC-SHA256",
   "iterations": 120000,
-  "updated_at": "2026-12-27T21:52:15+08:00",
+  "updated_at": "2026-12-27T22:20:00+08:00",
   "note": "管理员账号配置：仅保存加盐哈希与密码派生密钥加密的发布凭证，不保存明文密码。",
   "users": [
     {
@@ -16,12 +16,15 @@
       "password_hash_algorithm": "SHA-256",
       "token_cipher": "AES-256-CBC",
       "iv": "cxQPAlD1n/ztgP0Vp7c5uQ==",
-      "token_encrypted": "HOPTrq4qQ5Gy6J8An527nlRJFoPOSXAem1heHOAb8ktl81CzR7HuzWAyPBnZZSTF"
+      "token_encrypted": "HOPTrq4qQ5Gy6J8An527nlRJFoPOSXAem1heHOAb8ktl81CzR7HuzWAyPBnZZSTF",
+      "permission_level": 1,
+      "level": 1,
+      "permission_title": "一级权限（最高）"
     },
     {
       "username": "002",
       "display_name": "002",
-      "role": "admin",
+      "role": "level2",
       "salt": "8RA0SSVWbO2g2w1ZXm7kYw==",
       "password_hash": "85030160645548bb9986079087f13213b6bb3fc3eb4590f9c1d439d0e25cc4da",
       "password_algorithm": "PBKDF2-HMAC-SHA256",
@@ -29,7 +32,15 @@
       "password_hash_algorithm": "SHA-256",
       "token_cipher": "AES-256-CBC",
       "iv": "pjC+TTJa5IRQBPFzGY6BuQ==",
-      "token_encrypted": "93t4EAY1dlHMW19uUsxtT2kkaa7F6VbgyT+abs/uhsS754pv0VTn1jUOB8rQnpI0"
+      "token_encrypted": "93t4EAY1dlHMW19uUsxtT2kkaa7F6VbgyT+abs/uhsS754pv0VTn1jUOB8rQnpI0",
+      "permission_level": 2,
+      "level": 2,
+      "permission_title": "二级权限"
     }
-  ]
+  ],
+  "permission_levels": {
+    "1": "一级权限（最高权限）",
+    "2": "二级权限",
+    "3": "三级权限（普通用户，只读）"
+  }
 }
