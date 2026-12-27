@@ -1,13 +1,13 @@
 {
-  "latest_version": "2.10.0",
+  "latest_version": "2.10.1",
   "minimum_version": "1.0.0",
   "force": false,
   "enabled": true,
   "download_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/latest",
-  "ipa_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/download/v2.10.0/SuiXinXia-v2.10.0-unsigned.ipa",
-  "ipa_name": "SuiXinXia-v2.10.0-unsigned.ipa",
-  "ipa_size": 1514188,
-  "ipa_sha256": "e51c3ca65386620b197a8666ea6b5fad69125d9cc4fffbc924a333e7810e849b",
-  "release_notes": "Apple / iOS 原生风格 UI 整体改造：系统蓝强调色、原生半透明导航栏与标签栏、SF Pro 大标题与字重层级；解析、音乐、下载、账号、设置页统一为轻量分组卡片、SF Symbols 图标与原生列表；所有原有功能不变。",
+  "ipa_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/download/v2.10.1/SuiXinXia-v2.10.1-unsigned.ipa",
+  "ipa_name": "SuiXinXia-v2.10.1-unsigned.ipa",
+  "ipa_size": 1741749,
+  "ipa_sha256": "679c5d234c3cd9e60ae14df6b528c49ee8bde7c68196b94112c9a895c00ad577",
+  "release_notes": "解析页「支持范围」恢复旧版文字说明；账号页 19 个平台替换真实 Logo；修复正在下载的任务左滑删除卡回的问题，进度刷新改为原地更新不再打断手势；所有原有功能不变。",
   "published_at": "2026-12-27"
 }
