@@ -720,6 +720,15 @@ static NSArray<NSString *> *YXAnnounceEditorParseAuthors(NSString *raw) {
 
 - (void)onPublishTapped {
     BOOL editing = [self isEditing];
+    YXUserAccountManager *accountManager = [YXUserAccountManager shared];
+    if (editing && ![accountManager canEditAnnouncements]) {
+        [self showAlertWithTitle:@"无权限" message:@"当前账号没有编辑云公告权限，请联系一级权限账号在「高级管理」中开启。"];
+        return;
+    }
+    if (!editing && ![accountManager canPublishAnnouncements]) {
+        [self showAlertWithTitle:@"无权限" message:@"当前账号没有发布云公告权限，请联系一级权限账号在「高级管理」中开启。"];
+        return;
+    }
     NSString *title = [self.titleField.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
     NSString *body = self.bodyView.text ?: @"";
     if (title.length == 0) {
@@ -772,7 +781,7 @@ static NSArray<NSString *> *YXAnnounceEditorParseAuthors(NSString *raw) {
 - (void)onDeleteTapped {
     if (![self isEditing]) return;
     if (![[YXUserAccountManager shared] canDeleteAnnouncements]) {
-        [self showAlertWithTitle:@"无权限" message:@"仅一级权限账号可以删除云公告，二级权限仅可发布和编辑公告。"];
+        [self showAlertWithTitle:@"无权限" message:@"当前账号没有删除云公告权限，请联系一级权限账号在「高级管理」中开启。"];
         return;
     }
     __weak typeof(self) weakSelf = self;
@@ -783,6 +792,10 @@ static NSArray<NSString *> *YXAnnounceEditorParseAuthors(NSString *raw) {
             NSString *msg = message ?: @"";
             if ([msg isEqualToString:@"已取消管理员登录"] || [msg isEqualToString:@"正在登录管理员账号"]) return;
             [strongSelf showAlertWithTitle:@"权限校验失败" message:msg.length ? msg : @"请重试登录管理员账号"];
+            return;
+        }
+        if (![[YXUserAccountManager shared] canDeleteAnnouncements]) {
+            [strongSelf showAlertWithTitle:@"无权限" message:@"当前账号没有删除云公告权限，请联系一级权限账号在「高级管理」中开启。"];
             return;
         }
         [strongSelf confirmDelete];
@@ -943,6 +956,11 @@ static NSArray<NSString *> *YXAnnounceEditorParseAuthors(NSString *raw) {
 }
 
 - (void)onEditTapped {
+    YXUserAccountManager *manager = [YXUserAccountManager shared];
+    if (manager.isLoggedIn && !manager.canEditAnnouncements) {
+        [self showAlertWithTitle:@"无权限" message:@"当前账号没有编辑云公告权限，请联系一级权限账号在「高级管理」中开启。"];
+        return;
+    }
     __weak typeof(self) weakSelf = self;
     [YXDeveloperAuth verifyFromViewController:self completion:^(BOOL success, NSString * _Nullable message) {
         YXAnnouncementDetailViewController *strongSelf = weakSelf;
@@ -951,6 +969,10 @@ static NSArray<NSString *> *YXAnnounceEditorParseAuthors(NSString *raw) {
             NSString *msg = message ?: @"";
             if ([msg isEqualToString:@"已取消管理员登录"] || [msg isEqualToString:@"正在登录管理员账号"]) return;
             [strongSelf showAlertWithTitle:@"权限校验失败" message:msg.length ? msg : @"请重试登录管理员账号"];
+            return;
+        }
+        if (![[YXUserAccountManager shared] canEditAnnouncements]) {
+            [strongSelf showAlertWithTitle:@"无权限" message:@"当前账号没有编辑云公告权限，请联系一级权限账号在「高级管理」中开启。"];
             return;
         }
         [strongSelf presentEditorForAnnouncement];
@@ -1051,6 +1073,11 @@ static NSArray<NSString *> *YXAnnounceEditorParseAuthors(NSString *raw) {
 }
 
 - (void)onAddTapped {
+    YXUserAccountManager *manager = [YXUserAccountManager shared];
+    if (manager.isLoggedIn && !manager.canPublishAnnouncements) {
+        [self showAlertWithTitle:@"无权限" message:@"当前账号没有发布云公告权限，请联系一级权限账号在「高级管理」中开启。"];
+        return;
+    }
     __weak typeof(self) weakSelf = self;
     [YXDeveloperAuth verifyFromViewController:self completion:^(BOOL success, NSString * _Nullable message) {
         YXAnnouncementsViewController *strongSelf = weakSelf;
@@ -1059,6 +1086,10 @@ static NSArray<NSString *> *YXAnnounceEditorParseAuthors(NSString *raw) {
             NSString *msg = message ?: @"";
             if ([msg isEqualToString:@"已取消管理员登录"] || [msg isEqualToString:@"正在登录管理员账号"]) return;
             [strongSelf showAlertWithTitle:@"权限校验失败" message:msg.length ? msg : @"请重试登录管理员账号"];
+            return;
+        }
+        if (![[YXUserAccountManager shared] canPublishAnnouncements]) {
+            [strongSelf showAlertWithTitle:@"无权限" message:@"当前账号没有发布云公告权限，请联系一级权限账号在「高级管理」中开启。"];
             return;
         }
         [strongSelf presentAnnouncementEditor];

@@ -204,8 +204,13 @@ static NSString *const kYXAdminContentsURL = @"https://api.github.com/repos/a101
         completion(NO, nil, @"请填写公告正文");
         return;
     }
+    YXUserAccountManager *manager = [YXUserAccountManager shared];
     if (!self.isVerified) {
         completion(NO, nil, @"请先登录管理员账号");
+        return;
+    }
+    if (!manager.canPublishAnnouncements) {
+        completion(NO, nil, @"当前账号没有发布云公告权限，请联系一级权限账号在「高级管理」中开启。");
         return;
     }
 
@@ -271,12 +276,13 @@ static NSString *const kYXAdminContentsURL = @"https://api.github.com/repos/a101
         completion(NO, nil, @"当前公告缺少标识，无法删除");
         return;
     }
-    if (![[YXUserAccountManager shared] canDeleteAnnouncements]) {
-        completion(NO, nil, @"仅一级权限账号可以删除云公告");
+    YXUserAccountManager *manager = [YXUserAccountManager shared];
+    if (!self.isVerified) {
+        completion(NO, nil, @"请先登录管理员账号");
         return;
     }
-    if (!self.isVerified) {
-        completion(NO, nil, @"请先登录一级权限账号");
+    if (!manager.canDeleteAnnouncements) {
+        completion(NO, nil, @"当前账号没有删除云公告权限，请联系一级权限账号在「高级管理」中开启。");
         return;
     }
     NSString *token = self.verifiedToken;
@@ -329,8 +335,13 @@ static NSString *const kYXAdminContentsURL = @"https://api.github.com/repos/a101
         completion(NO, nil, @"请填写公告正文");
         return;
     }
+    YXUserAccountManager *manager = [YXUserAccountManager shared];
     if (!self.isVerified) {
         completion(NO, nil, @"请先登录管理员账号");
+        return;
+    }
+    if (!manager.canEditAnnouncements) {
+        completion(NO, nil, @"当前账号没有编辑云公告权限，请联系一级权限账号在「高级管理」中开启。");
         return;
     }
     NSString *token = self.verifiedToken;
@@ -400,8 +411,13 @@ static NSString *const kYXAdminContentsURL = @"https://api.github.com/repos/a101
         completion(NO, nil, @"当前公告缺少标识，无法修改置顶状态");
         return;
     }
+    YXUserAccountManager *manager = [YXUserAccountManager shared];
     if (!self.isVerified) {
         completion(NO, nil, @"请先登录管理员账号");
+        return;
+    }
+    if (!manager.canEditAnnouncements) {
+        completion(NO, nil, @"当前账号没有编辑云公告权限，请联系一级权限账号在「高级管理」中开启。");
         return;
     }
     NSString *token = self.verifiedToken;

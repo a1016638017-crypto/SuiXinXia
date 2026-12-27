@@ -10,6 +10,14 @@
 
 static BOOL gYXAdminGateActive = NO;
 
+static NSString *YXNoAnnouncementPermissionMessage(void) {
+    YXUserAccountManager *manager = [YXUserAccountManager shared];
+    if (manager.permissionLevel == 2) {
+        return @"当前账号未开启任何云公告管理权限，请在一级权限账号的「高级管理」中开启发布、编辑或删除权限。";
+    }
+    return @"当前账号为三级权限（普通用户），无法管理云公告。";
+}
+
 @implementation YXDeveloperAuth
 
 + (void)showSimpleAlertFrom:(nullable UIViewController *)presenter title:(NSString *)title message:(NSString *)message {
@@ -36,7 +44,7 @@ static BOOL gYXAdminGateActive = NO;
     if (manager.isLoggedIn && !manager.canManageAnnouncements) {
         [self showSimpleAlertFrom:viewController
                             title:@"无权限"
-                          message:@"当前账号为三级权限（普通用户），无法管理云公告。"];
+                          message:YXNoAnnouncementPermissionMessage()];
         completion(NO, @"当前账号没有云公告管理权限");
         return;
     }
@@ -80,7 +88,7 @@ static BOOL gYXAdminGateActive = NO;
                 } else {
                     [self showSimpleAlertFrom:weakVC
                                         title:@"无权限"
-                                      message:@"当前账号为三级权限（普通用户），无法管理云公告。"];
+                                      message:YXNoAnnouncementPermissionMessage()];
                     completion(NO, @"当前账号没有云公告管理权限");
                 }
             };

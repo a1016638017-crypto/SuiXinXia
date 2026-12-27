@@ -8,6 +8,41 @@
 #import "YXAccountAvatar.h"
 #import "YXUI.h"
 
+static NSDictionary<NSString *, NSNumber *> *YXAccountDefaultPermissions(void) {
+    return @{
+        YXPermissionAnnouncementPublish: @YES,
+        YXPermissionAnnouncementEdit: @YES,
+        YXPermissionAnnouncementDelete: @YES,
+    };
+}
+
+static NSDictionary<NSString *, NSNumber *> *YXAccountNormalizedPermissions(id raw) {
+    NSMutableDictionary<NSString *, NSNumber *> *out = [YXAccountDefaultPermissions() mutableCopy];
+    if ([raw isKindOfClass:[NSDictionary class]]) {
+        for (id key in (NSDictionary *)raw) {
+            if (![key isKindOfClass:[NSString class]]) continue;
+            id value = ((NSDictionary *)raw)[key];
+            BOOL enabled = YES;
+            if ([value isKindOfClass:[NSNumber class]]) enabled = [(NSNumber *)value boolValue];
+            else if ([value isKindOfClass:[NSString class]]) {
+                NSString *text = [(NSString *)value lowercaseString];
+                enabled = ([text isEqualToString:@"true"] || [text isEqualToString:@"1"] || [text isEqualToString:@"yes"] || [text isEqualToString:@"on"]);
+            }
+            out[(NSString *)key] = @(enabled);
+        }
+    }
+    return [out copy];
+}
+
+static NSString *YXPermissionSummary(NSDictionary<NSString *, NSNumber *> *permissions) {
+    NSMutableArray<NSString *> *parts = [NSMutableArray array];
+    if ([permissions[YXPermissionAnnouncementPublish] boolValue]) [parts addObject:@"发布"];
+    if ([permissions[YXPermissionAnnouncementEdit] boolValue]) [parts addObject:@"编辑"];
+    if ([permissions[YXPermissionAnnouncementDelete] boolValue]) [parts addObject:@"删除"];
+    if (parts.count == 0) return @"二级权限 · 暂无云公告权限";
+    return [NSString stringWithFormat:@"二级权限 · %@", [parts componentsJoinedByString:@" / "]];
+}
+
 #pragma mark - 二级账号列表单元格
 
 @interface YXManagedAccountCell : UITableViewCell
@@ -75,9 +110,9 @@
     return self;
 }
 
-- (void)configureWithUsername:(NSString *)username avatarBase64:(nullable NSString *)avatarBase64 {
+- (void)configureWithUsername:(NSString *)username avatarBase64:(nullable NSString *)avatarBase64 permissions:(nullable NSDictionary<NSString *, NSNumber *> *)permissions {
     self.titleLabel.text = username;
-    self.subtitleLabel.text = @"二级权限 · 点击编辑";
+    self.subtitleLabel.text = YXPermissionSummary(YXAccountNormalizedPermissions(permissions));
     UIImage *avatar = YXAvatarImageFromBase64(avatarBase64);
     if (avatar) {
         self.avatarView.image = avatar;
@@ -185,7 +220,8 @@
     YXAccountEditViewController *editor = [[YXAccountEditViewController alloc] initWithMode:YXAccountEditModeCreateLevel2
                                                                            originalUsername:nil
                                                                               initialUsername:nil
-                                                                         initialAvatarBase64:nil];
+                                                                         initialAvatarBase64:nil
+                                                                       initialPermissions:nil];
     [self.navigationController pushViewController:editor animated:YES];
 }
 
@@ -204,13 +240,13 @@
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
-    return @"一级权限可在此新增、编辑或移除二级账号；二级账号可发布、编辑和置顶云公告，但不能删除云公告。移除账号后该账号将无法登录，已登录设备会自动下线。";
+    return @"一级权限可在此新增、编辑或移除二级账号，并配置云公告发布、编辑（含置顶）、删除权限（默认全部开启）。移除账号后该账号将无法登录，已登录设备会自动下线。";
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
     YXManagedAccountCell *cell = [tableView dequeueReusableCellWithIdentifier:@"managedAccount" forIndexPath:indexPath];
     NSDictionary *account = self.accounts[(NSUInteger)indexPath.row];
-    [cell configureWithUsername:account[@"username"] ?: @"" avatarBase64:account[@"avatar"]];
+    [cell configureWithUsername:account[@"username"] ?: @"" avatarBase64:account[@"avatar"] permissions:account[@"permissions"]];
     return cell;
 }
 
@@ -222,7 +258,8 @@
     YXAccountEditViewController *editor = [[YXAccountEditViewController alloc] initWithMode:YXAccountEditModeEditLevel2
                                                                            originalUsername:username
                                                                               initialUsername:username
-                                                                         initialAvatarBase64:account[@"avatar"]];
+                                                                         initialAvatarBase64:account[@"avatar"]
+                                                                       initialPermissions:account[@"permissions"]];
     [self.navigationController pushViewController:editor animated:YES];
 }
 
@@ -234,6 +271,8 @@
 @property (nonatomic, assign) YXAccountEditMode mode;
 @property (nonatomic, copy, nullable) NSString *originalUsername;
 @property (nonatomic, copy) NSString *avatarBase64;
+@property (nonatomic, strong) NSMutableDictionary<NSString *, NSNumber *> *permissions;
+@property (nonatomic, strong) NSArray<NSString *> *permissionKeys;
 @property (nonatomic, strong) UIScrollView *scrollView;
 @property (nonatomic, strong) UIStackView *contentStack;
 @property (nonatomic, strong) UIButton *avatarButton;
@@ -252,11 +291,18 @@
 - (instancetype)initWithMode:(YXAccountEditMode)mode
             originalUsername:(nullable NSString *)originalUsername
                initialUsername:(nullable NSString *)initialUsername
-          initialAvatarBase64:(nullable NSString *)initialAvatarBase64 {
+          initialAvatarBase64:(nullable NSString *)initialAvatarBase64
+        initialPermissions:(nullable NSDictionary<NSString *, NSNumber *> *)initialPermissions {
     self = [super initWithNibName:nil bundle:nil];
     if (self) {
         _mode = mode;
         _originalUsername = [originalUsername copy];
+        _permissionKeys = @[
+            YXPermissionAnnouncementPublish,
+            YXPermissionAnnouncementEdit,
+            YXPermissionAnnouncementDelete,
+        ];
+        _permissions = [YXAccountNormalizedPermissions(initialPermissions) mutableCopy];
         if (mode == YXAccountEditModeEditSelf) {
             YXUserAccountManager *manager = [YXUserAccountManager shared];
             _originalUsername = [manager.username copy];
@@ -302,6 +348,9 @@
 
     [self buildAvatarSection];
     [self buildFieldsCard];
+    if (self.mode != YXAccountEditModeEditSelf) {
+        [self buildPermissionsSection];
+    }
     [self buildHintLabel];
     [self buildErrorLabel];
     [self buildActionButtons];
@@ -456,6 +505,99 @@
     ]];
     [self.contentStack addArrangedSubview:card];
     [self.contentStack setCustomSpacing:10 afterView:card];
+}
+
+- (void)buildPermissionsSection {
+    UILabel *sectionTitle = [UILabel new];
+    sectionTitle.text = @"权限管理";
+    sectionTitle.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
+    sectionTitle.textColor = [UIColor secondaryLabelColor];
+    [self.contentStack addArrangedSubview:sectionTitle];
+    [self.contentStack setCustomSpacing:8 afterView:sectionTitle];
+
+    NSArray<NSString *> *titles = @[@"发布云公告", @"编辑云公告", @"删除云公告"];
+    NSArray<NSString *> *subtitles = @[@"允许新建并发布云公告", @"允许修改公告内容与置顶状态", @"允许删除已有云公告"];
+    NSMutableArray<UIView *> *rows = [NSMutableArray array];
+    for (NSUInteger i = 0; i < self.permissionKeys.count; i++) {
+        NSString *key = self.permissionKeys[i];
+        UIView *row = [UIView new];
+        row.translatesAutoresizingMaskIntoConstraints = NO;
+
+        UILabel *titleLabel = [UILabel new];
+        titleLabel.translatesAutoresizingMaskIntoConstraints = NO;
+        titleLabel.text = i < titles.count ? titles[i] : key;
+        titleLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightRegular];
+        titleLabel.textColor = [UIColor labelColor];
+        [row addSubview:titleLabel];
+
+        UILabel *subtitleLabel = [UILabel new];
+        subtitleLabel.translatesAutoresizingMaskIntoConstraints = NO;
+        subtitleLabel.text = i < subtitles.count ? subtitles[i] : @"";
+        subtitleLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightRegular];
+        subtitleLabel.textColor = [UIColor secondaryLabelColor];
+        subtitleLabel.numberOfLines = 0;
+        [row addSubview:subtitleLabel];
+
+        UISwitch *sw = [UISwitch new];
+        sw.translatesAutoresizingMaskIntoConstraints = NO;
+        sw.onTintColor = YXAccentColor();
+        sw.tag = (NSInteger)i;
+        sw.on = [self.permissions[key] boolValue];
+        [sw addTarget:self action:@selector(onPermissionSwitchChanged:) forControlEvents:UIControlEventValueChanged];
+        [row addSubview:sw];
+
+        [NSLayoutConstraint activateConstraints:@[
+            [row.heightAnchor constraintGreaterThanOrEqualToConstant:58],
+            [titleLabel.leadingAnchor constraintEqualToAnchor:row.leadingAnchor constant:16],
+            [titleLabel.topAnchor constraintEqualToAnchor:row.topAnchor constant:10],
+            [titleLabel.trailingAnchor constraintLessThanOrEqualToAnchor:sw.leadingAnchor constant:-10],
+            [subtitleLabel.leadingAnchor constraintEqualToAnchor:titleLabel.leadingAnchor],
+            [subtitleLabel.topAnchor constraintEqualToAnchor:titleLabel.bottomAnchor constant:2],
+            [subtitleLabel.trailingAnchor constraintLessThanOrEqualToAnchor:sw.leadingAnchor constant:-10],
+            [subtitleLabel.bottomAnchor constraintLessThanOrEqualToAnchor:row.bottomAnchor constant:-10],
+            [sw.trailingAnchor constraintEqualToAnchor:row.trailingAnchor constant:-16],
+            [sw.centerYAnchor constraintEqualToAnchor:row.centerYAnchor],
+        ]];
+        [rows addObject:row];
+        if (i + 1 < self.permissionKeys.count) {
+            [rows addObject:[self separatorLine]];
+        }
+    }
+
+    UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:rows];
+    stack.axis = UILayoutConstraintAxisVertical;
+    stack.alignment = UIStackViewAlignmentFill;
+    stack.spacing = 0;
+    stack.translatesAutoresizingMaskIntoConstraints = NO;
+
+    UIView *card = [UIView new];
+    card.translatesAutoresizingMaskIntoConstraints = NO;
+    card.backgroundColor = [UIColor secondarySystemGroupedBackgroundColor];
+    card.layer.cornerRadius = 16;
+    card.layer.cornerCurve = kCACornerCurveContinuous;
+    [card addSubview:stack];
+    [NSLayoutConstraint activateConstraints:@[
+        [stack.topAnchor constraintEqualToAnchor:card.topAnchor],
+        [stack.leadingAnchor constraintEqualToAnchor:card.leadingAnchor],
+        [stack.trailingAnchor constraintEqualToAnchor:card.trailingAnchor],
+        [stack.bottomAnchor constraintEqualToAnchor:card.bottomAnchor],
+    ]];
+    [self.contentStack addArrangedSubview:card];
+    [self.contentStack setCustomSpacing:8 afterView:card];
+
+    UILabel *hint = [UILabel new];
+    hint.text = @"二级账号默认全部开启；关闭后对应操作将不可用。后续新增权限也会出现在这里，一级权限账号始终拥有全部权限。";
+    hint.font = [UIFont systemFontOfSize:13 weight:UIFontWeightRegular];
+    hint.textColor = [UIColor secondaryLabelColor];
+    hint.numberOfLines = 0;
+    [self.contentStack addArrangedSubview:hint];
+    [self.contentStack setCustomSpacing:18 afterView:hint];
+}
+
+- (void)onPermissionSwitchChanged:(UISwitch *)sender {
+    if (sender.tag < 0 || sender.tag >= (NSInteger)self.permissionKeys.count) return;
+    NSString *key = self.permissionKeys[(NSUInteger)sender.tag];
+    self.permissions[key] = @(sender.isOn);
 }
 
 - (void)buildHintLabel {
@@ -635,12 +777,14 @@
         [manager createLevel2AccountWithUsername:username
                                         password:password
                                     avatarBase64:self.avatarBase64
+                                     permissions:[self.permissions copy]
                                       completion:completion];
     } else if (self.mode == YXAccountEditModeEditLevel2) {
         [manager updateLevel2AccountWithOriginalUsername:self.originalUsername ?: @""
                                              newUsername:username
                                              newPassword:password.length > 0 ? password : nil
                                             avatarBase64:self.avatarBase64
+                                             permissions:[self.permissions copy]
                                               completion:completion];
     } else {
         [manager updateOwnUsername:username

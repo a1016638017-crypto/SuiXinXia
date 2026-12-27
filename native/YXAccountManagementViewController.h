@@ -23,7 +23,8 @@ typedef NS_ENUM(NSInteger, YXAccountEditMode) {
 - (instancetype)initWithMode:(YXAccountEditMode)mode
             originalUsername:(nullable NSString *)originalUsername
                initialUsername:(nullable NSString *)initialUsername
-          initialAvatarBase64:(nullable NSString *)initialAvatarBase64 NS_DESIGNATED_INITIALIZER;
+          initialAvatarBase64:(nullable NSString *)initialAvatarBase64
+        initialPermissions:(nullable NSDictionary<NSString *, NSNumber *> *)initialPermissions NS_DESIGNATED_INITIALIZER;
 - (instancetype)initWithNibName:(nullable NSString *)nibNameOrNil bundle:(nullable NSBundle *)nibBundleOrNil NS_UNAVAILABLE;
 - (nullable instancetype)initWithCoder:(NSCoder *)coder NS_UNAVAILABLE;
 

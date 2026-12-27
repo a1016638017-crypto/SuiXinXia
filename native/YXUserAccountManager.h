@@ -18,6 +18,11 @@ NS_ASSUME_NONNULL_BEGIN
 /// 账号登录状态变化（登录成功 / 主动退出 / 被其他设备踢下线）时在主线程发出
 extern NSString *const YXUserAccountDidChangeNotification;
 
+/// 云公告细粒度权限键（保存在 users.json 的 permissions 对象中；二级账号默认全部开启）
+extern NSString *const YXPermissionAnnouncementPublish;
+extern NSString *const YXPermissionAnnouncementEdit;
+extern NSString *const YXPermissionAnnouncementDelete;
+
 @interface YXUserAccountManager : NSObject
 
 + (instancetype)shared;
@@ -29,10 +34,16 @@ extern NSString *const YXUserAccountDidChangeNotification;
 @property (nonatomic, assign, readonly) NSInteger permissionLevel;
 /// 权限显示名：一级权限 / 二级权限 / 三级权限
 @property (nonatomic, copy, readonly) NSString *permissionTitle;
-/// 云公告发布、编辑、置顶权限：一级权限和二级权限可用
+/// 是否拥有任意云公告管理权限（发布 / 编辑 / 删除任一开启；一级权限恒为 YES）
 @property (nonatomic, assign, readonly) BOOL canManageAnnouncements;
-/// 云公告删除权限：仅一级权限可用
+/// 云公告发布权限：一级权限恒为 YES；二级权限默认开启、可由一级权限在高级管理中开关
+@property (nonatomic, assign, readonly) BOOL canPublishAnnouncements;
+/// 云公告编辑（含置顶 / 取消置顶）权限：一级权限恒为 YES；二级权限默认开启
+@property (nonatomic, assign, readonly) BOOL canEditAnnouncements;
+/// 云公告删除权限：一级权限恒为 YES；二级权限默认开启
 @property (nonatomic, assign, readonly) BOOL canDeleteAnnouncements;
+/// 当前账号的细粒度权限字典（键为 YXPermission*，值为 NSNumber 布尔）
+@property (nonatomic, copy, readonly) NSDictionary<NSString *, NSNumber *> *announcementPermissions;
 /// 高级管理权限（管理二级账号）：仅一级权限可用
 @property (nonatomic, assign, readonly) BOOL canManageAccounts;
 @property (nonatomic, copy, readonly, nullable) NSString *username;
@@ -71,17 +82,19 @@ extern NSString *const YXUserAccountDidChangeNotification;
 - (void)fetchLevel2AccountsWithCompletion:(void (^)(NSArray<NSDictionary *> * _Nullable accounts,
                                                     NSString * _Nullable message))completion;
 
-/// 新增二级权限账号
+/// 新增二级权限账号（permissions 为细粒度权限，nil 时默认全部开启）
 - (void)createLevel2AccountWithUsername:(NSString *)username
                                password:(NSString *)password
                            avatarBase64:(nullable NSString *)avatarBase64
+                            permissions:(nullable NSDictionary<NSString *, NSNumber *> *)permissions
                              completion:(void (^)(BOOL success, NSString * _Nullable message))completion;
 
-/// 修改二级账号的用户名 / 密码 / 头像（newPassword 为空表示不修改密码；avatarBase64 为 nil 表示不修改头像）
+/// 修改二级账号的用户名 / 密码 / 头像 / 权限（newPassword 为空表示不修改密码；avatarBase64 为 nil 表示不修改头像；permissions 为 nil 表示不修改权限）
 - (void)updateLevel2AccountWithOriginalUsername:(NSString *)originalUsername
                                     newUsername:(NSString *)newUsername
                                     newPassword:(nullable NSString *)newPassword
                                    avatarBase64:(nullable NSString *)avatarBase64
+                                    permissions:(nullable NSDictionary<NSString *, NSNumber *> *)permissions
                                      completion:(void (^)(BOOL success, NSString * _Nullable message))completion;
 
 /// 移除二级权限账号（不可移除一级账号）

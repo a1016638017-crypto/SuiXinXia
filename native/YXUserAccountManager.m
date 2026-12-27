@@ -12,6 +12,9 @@
 #import <Security/Security.h>
 
 NSString *const YXUserAccountDidChangeNotification = @"YXUserAccountDidChangeNotification";
+NSString *const YXPermissionAnnouncementPublish = @"announcement_publish";
+NSString *const YXPermissionAnnouncementEdit = @"announcement_edit";
+NSString *const YXPermissionAnnouncementDelete = @"announcement_delete";
 
 static NSString *const kYXAccRawBase = @"https://raw.githubusercontent.com/a1016638017-crypto/SuiXinXia/";
 static NSString *const kYXAccAtomURL = @"https://github.com/a1016638017-crypto/SuiXinXia/commits/main.atom";
@@ -62,11 +65,50 @@ static NSInteger YXAccParsePermissionLevel(NSDictionary *user) {
     return level;
 }
 
+static BOOL YXAccBoolValue(id value, BOOL fallback) {
+    if ([value isKindOfClass:[NSNumber class]]) return [(NSNumber *)value boolValue];
+    if ([value isKindOfClass:[NSString class]]) {
+        NSString *text = [(NSString *)value lowercaseString];
+        if ([text isEqualToString:@"true"] || [text isEqualToString:@"1"] || [text isEqualToString:@"yes"] || [text isEqualToString:@"on"]) return YES;
+        if ([text isEqualToString:@"false"] || [text isEqualToString:@"0"] || [text isEqualToString:@"no"] || [text isEqualToString:@"off"]) return NO;
+    }
+    return fallback;
+}
+
+/// 规范化云公告细粒度权限：一级恒全开，三级恒全关，二级缺省全部开启并保留未来扩展键
+static NSDictionary<NSString *, NSNumber *> *YXAccNormalizePermissions(id raw, NSInteger level) {
+    NSArray<NSString *> *known = @[
+        YXPermissionAnnouncementPublish,
+        YXPermissionAnnouncementEdit,
+        YXPermissionAnnouncementDelete,
+    ];
+    NSMutableDictionary<NSString *, NSNumber *> *out = [NSMutableDictionary dictionary];
+    NSDictionary *dict = [raw isKindOfClass:[NSDictionary class]] ? (NSDictionary *)raw : nil;
+    for (NSString *key in known) {
+        BOOL enabled = (level == 1);
+        if (level == 2) {
+            enabled = YES;   // 二级账号默认全部开启
+            if (dict[key]) enabled = YXAccBoolValue(dict[key], YES);
+        }
+        out[key] = @(enabled);
+    }
+    if (level == 2 && dict) {
+        // 保留未来新增的权限键，后续版本扩展权限管理时无需破坏旧配置
+        for (id key in dict) {
+            if (![key isKindOfClass:[NSString class]]) continue;
+            if (out[(NSString *)key]) continue;
+            out[(NSString *)key] = @(YXAccBoolValue(dict[key], NO));
+        }
+    }
+    return [out copy];
+}
+
 @interface YXUserAccountManager ()
 @property (nonatomic, copy, readwrite, nullable) NSString *username;
 @property (nonatomic, copy, readwrite, nullable) NSString *displayName;
 @property (nonatomic, copy, readwrite, nullable) NSString *role;
 @property (nonatomic, copy, readwrite, nullable) NSString *avatarBase64;
+@property (nonatomic, copy, readwrite) NSDictionary<NSString *, NSNumber *> *announcementPermissions;
 @property (nonatomic, assign, readwrite) NSInteger permissionLevel;
 @property (nonatomic, assign) BOOL needsPermissionRefresh;
 @property (nonatomic, copy, readwrite, nullable) NSString *token;
@@ -75,6 +117,8 @@ static NSInteger YXAccParsePermissionLevel(NSDictionary *user) {
 @property (nonatomic, strong) NSURLSession *session;
 @property (nonatomic, strong, nullable) NSTimer *pollTimer;
 @property (nonatomic, assign) BOOL checkingSession;
+@property (nonatomic, assign) BOOL syncingProfile;
+@property (nonatomic, assign) NSTimeInterval lastProfileSyncTime;
 @property (nonatomic, assign) BOOL loginInProgress;
 @property (nonatomic, assign) BOOL kickedAlertShowing;
 @property (nonatomic, copy, nullable) NSString *pendingKickUsername;
@@ -101,6 +145,7 @@ static NSInteger YXAccParsePermissionLevel(NSDictionary *user) {
         _session = [NSURLSession sessionWithConfiguration:cfg];
         _deviceID = [self loadOrCreateDeviceID];
         _permissionLevel = 3;
+        _announcementPermissions = YXAccNormalizePermissions(nil, 3);
         [self loadLocalSession];
         if (self.isLoggedIn && self.needsPermissionRefresh) {
             // 旧版本本地会话没有权限等级字段：用已保存的账号凭证向云端 users.json 刷新一次权限等级
@@ -134,12 +179,29 @@ static NSInteger YXAccParsePermissionLevel(NSDictionary *user) {
     return [self canManageAnnouncements];
 }
 
-- (BOOL)canManageAnnouncements {
-    return self.isLoggedIn && (self.permissionLevel == 1 || self.permissionLevel == 2);
+- (BOOL)canPublishAnnouncements {
+    if (!self.isLoggedIn) return NO;
+    if (self.permissionLevel == 1) return YES;
+    if (self.permissionLevel == 2) return YXAccBoolValue(self.announcementPermissions[YXPermissionAnnouncementPublish], YES);
+    return NO;
+}
+
+- (BOOL)canEditAnnouncements {
+    if (!self.isLoggedIn) return NO;
+    if (self.permissionLevel == 1) return YES;
+    if (self.permissionLevel == 2) return YXAccBoolValue(self.announcementPermissions[YXPermissionAnnouncementEdit], YES);
+    return NO;
 }
 
 - (BOOL)canDeleteAnnouncements {
-    return self.isLoggedIn && self.permissionLevel == 1;
+    if (!self.isLoggedIn) return NO;
+    if (self.permissionLevel == 1) return YES;
+    if (self.permissionLevel == 2) return YXAccBoolValue(self.announcementPermissions[YXPermissionAnnouncementDelete], YES);
+    return NO;
+}
+
+- (BOOL)canManageAnnouncements {
+    return self.canPublishAnnouncements || self.canEditAnnouncements || self.canDeleteAnnouncements;
 }
 
 - (BOOL)canManageAccounts {
@@ -173,12 +235,14 @@ static NSInteger YXAccParsePermissionLevel(NSDictionary *user) {
         if (role.length == 0) role = (level == 1 ? @"admin" : (level == 2 ? @"level2" : @"level3"));
         NSString *displayName = YXAccTrim(user[@"display_name"]);
         NSString *avatar = YXAccTrim(user[@"avatar"]);
+        NSDictionary<NSString *, NSNumber *> *permissions = YXAccNormalizePermissions(user[@"permissions"], level);
         dispatch_async(dispatch_get_main_queue(), ^{
             if (![strongSelf.username isEqualToString:username]) return;
             strongSelf.permissionLevel = level;
             strongSelf.role = role;
             if (displayName.length > 0) strongSelf.displayName = displayName;
             strongSelf.avatarBase64 = avatar.length > 0 ? avatar : nil;
+            strongSelf.announcementPermissions = permissions;
             strongSelf.needsPermissionRefresh = NO;
             [strongSelf saveLocalSession];
             [strongSelf notifyAccountChanged];
@@ -269,6 +333,12 @@ static NSInteger YXAccParsePermissionLevel(NSDictionary *user) {
         self.permissionLevel = 3;
         self.needsPermissionRefresh = YES;
     }
+    id savedPermissions = dict[@"permissions"];
+    if (savedLevel == 2 && ![savedPermissions isKindOfClass:[NSDictionary class]]) {
+        // 旧会话没有细粒度权限字段：先按默认开启显示，并立即从云端刷新为管理员设置的实际权限
+        self.needsPermissionRefresh = YES;
+    }
+    self.announcementPermissions = YXAccNormalizePermissions(savedPermissions, self.permissionLevel);
     self.token = token;
     self.sessionID = sessionID;
 }
@@ -280,6 +350,7 @@ static NSInteger YXAccParsePermissionLevel(NSDictionary *user) {
         @"display_name": self.displayName ?: self.username ?: @"",
         @"role": self.role ?: @"level3",
         @"avatar": self.avatarBase64 ?: @"",
+        @"permissions": self.announcementPermissions ?: @{},
         @"permission_level": @(self.permissionLevel),
         @"token": self.token ?: @"",
         @"session_id": self.sessionID ?: @"",
@@ -305,6 +376,7 @@ static NSInteger YXAccParsePermissionLevel(NSDictionary *user) {
     self.role = nil;
     self.avatarBase64 = nil;
     self.permissionLevel = 3;
+    self.announcementPermissions = YXAccNormalizePermissions(nil, 3);
     self.needsPermissionRefresh = NO;
     self.token = nil;
     self.sessionID = nil;
@@ -878,6 +950,7 @@ static NSInteger YXAccParsePermissionLevel(NSDictionary *user) {
         NSString *displayName = YXAccTrim(user[@"display_name"]);
         if (displayName.length == 0) displayName = username;
         NSString *avatar = YXAccTrim(user[@"avatar"]);
+        NSDictionary<NSString *, NSNumber *> *permissions = YXAccNormalizePermissions(user[@"permissions"], permissionLevel);
 
         NSString *sessionID = [[NSUUID UUID] UUIDString];
         NSString *deviceID = self.deviceID ?: @"";
@@ -904,6 +977,7 @@ static NSInteger YXAccParsePermissionLevel(NSDictionary *user) {
                 strongSelf.role = role;
                 strongSelf.avatarBase64 = avatar.length > 0 ? avatar : nil;
                 strongSelf.permissionLevel = permissionLevel;
+                strongSelf.announcementPermissions = permissions;
                 strongSelf.needsPermissionRefresh = NO;
                 strongSelf.token = token;
                 strongSelf.sessionID = sessionID;
@@ -1109,12 +1183,14 @@ static NSInteger YXAccParsePermissionLevel(NSDictionary *user) {
                 if (name.length == 0) continue;
                 NSString *display = YXAccTrim(user[@"display_name"]);
                 NSString *avatar = YXAccTrim(user[@"avatar"]);
+                NSDictionary<NSString *, NSNumber *> *permissions = YXAccNormalizePermissions(user[@"permissions"], 2);
                 [result addObject:@{
                     @"username": name,
                     @"display_name": display.length > 0 ? display : name,
                     @"avatar": avatar ?: @"",
                     @"permission_title": @"二级权限",
                     @"permission_level": @2,
+                    @"permissions": permissions,
                 }];
             }
             NSArray<NSDictionary *> *finalResult = [result copy];
@@ -1128,6 +1204,7 @@ static NSInteger YXAccParsePermissionLevel(NSDictionary *user) {
 - (void)createLevel2AccountWithUsername:(NSString *)username
                                password:(NSString *)password
                            avatarBase64:(nullable NSString *)avatarBase64
+                            permissions:(nullable NSDictionary<NSString *, NSNumber *> *)permissions
                              completion:(void (^)(BOOL success, NSString * _Nullable message))completion {
     dispatch_async(dispatch_get_main_queue(), ^{
         if (!self.isLoggedIn || self.token.length == 0 || self.permissionLevel != 1) {
@@ -1168,6 +1245,7 @@ static NSInteger YXAccParsePermissionLevel(NSDictionary *user) {
                 return NO;
             }
             if (avatar.length > 0) user[@"avatar"] = avatar;
+            user[@"permissions"] = YXAccNormalizePermissions(permissions, 2);
             [users addObject:user];
             doc[@"users"] = users;
             return YES;
@@ -1181,6 +1259,7 @@ static NSInteger YXAccParsePermissionLevel(NSDictionary *user) {
                                     newUsername:(NSString *)newUsername
                                     newPassword:(nullable NSString *)newPassword
                                    avatarBase64:(nullable NSString *)avatarBase64
+                                    permissions:(nullable NSDictionary<NSString *, NSNumber *> *)permissions
                                      completion:(void (^)(BOOL success, NSString * _Nullable message))completion {
     dispatch_async(dispatch_get_main_queue(), ^{
         if (!self.isLoggedIn || self.token.length == 0 || self.permissionLevel != 1) {
@@ -1243,6 +1322,11 @@ static NSInteger YXAccParsePermissionLevel(NSDictionary *user) {
             if (cleanAvatar != nil) {
                 if (cleanAvatar.length > 0) user[@"avatar"] = cleanAvatar;
                 else [user removeObjectForKey:@"avatar"];
+            }
+            if (permissions != nil) {
+                user[@"permissions"] = YXAccNormalizePermissions(permissions, 2);
+            } else if (![user[@"permissions"] isKindOfClass:[NSDictionary class]]) {
+                user[@"permissions"] = YXAccNormalizePermissions(nil, 2);
             }
             if (changingPassword) {
                 NSInteger iterations = [doc[@"iterations"] isKindOfClass:[NSNumber class]] ? [doc[@"iterations"] integerValue] : 120000;
@@ -1318,6 +1402,67 @@ static NSInteger YXAccParsePermissionLevel(NSDictionary *user) {
     });
 }
 
+#pragma mark - 云端权限 / 资料同步（细粒度权限变更后自动生效）
+
+- (void)refreshCurrentUserFromCloudIfNeeded {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (!self.isLoggedIn || self.syncingProfile) return;
+        NSTimeInterval now = [[NSDate date] timeIntervalSince1970];
+        if (now - self.lastProfileSyncTime < 15.0) return;
+        self.lastProfileSyncTime = now;
+        self.syncingProfile = YES;
+        NSString *username = self.username ?: @"";
+        if (username.length == 0) {
+            self.syncingProfile = NO;
+            return;
+        }
+        __weak typeof(self) weakSelf = self;
+        [self fetchUsersJSONWithCompletion:^(NSDictionary * _Nullable config, NSString * _Nullable errorMessage) {
+            (void)errorMessage;
+            YXUserAccountManager *strongSelf = weakSelf;
+            if (!strongSelf) return;
+            dispatch_async(dispatch_get_main_queue(), ^{
+                if (![strongSelf.username isEqualToString:username]) {
+                    strongSelf.syncingProfile = NO;
+                    return;
+                }
+                strongSelf.syncingProfile = NO;
+                if (!config) return;
+                NSDictionary *user = nil;
+                for (id item in (NSArray *)config[@"users"]) {
+                    if ([item isKindOfClass:[NSDictionary class]] && [YXAccTrim(((NSDictionary *)item)[@"username"]) isEqualToString:username]) {
+                        user = (NSDictionary *)item;
+                        break;
+                    }
+                }
+                if (!user) return;
+                NSInteger level = YXAccParsePermissionLevel(user);
+                NSString *role = YXAccTrim(user[@"role"]);
+                if (role.length == 0) role = (level == 1 ? @"admin" : (level == 2 ? @"level2" : @"level3"));
+                NSString *display = YXAccTrim(user[@"display_name"]);
+                if (display.length == 0) display = username;
+                NSString *avatar = YXAccTrim(user[@"avatar"]);
+                NSDictionary<NSString *, NSNumber *> *permissions = YXAccNormalizePermissions(user[@"permissions"], level);
+                NSString *oldAvatar = strongSelf.avatarBase64 ?: @"";
+                BOOL changed = (strongSelf.permissionLevel != level ||
+                                ![strongSelf.role isEqualToString:role] ||
+                                ![strongSelf.displayName isEqualToString:display] ||
+                                ![oldAvatar isEqualToString:avatar] ||
+                                ![strongSelf.announcementPermissions isEqualToDictionary:permissions]);
+                if (!changed && !strongSelf.needsPermissionRefresh) return;
+                strongSelf.permissionLevel = level;
+                strongSelf.role = role;
+                strongSelf.displayName = display;
+                strongSelf.avatarBase64 = avatar.length > 0 ? avatar : nil;
+                strongSelf.announcementPermissions = permissions;
+                strongSelf.needsPermissionRefresh = NO;
+                [strongSelf saveLocalSession];
+                [strongSelf notifyAccountChanged];
+            });
+        }];
+    });
+}
+
 #pragma mark - 单设备会话检查
 
 - (void)startSessionMonitoring {
@@ -1350,6 +1495,7 @@ static NSInteger YXAccParsePermissionLevel(NSDictionary *user) {
     dispatch_async(dispatch_get_main_queue(), ^{
         if (!self.isLoggedIn || self.checkingSession) return;
         self.checkingSession = YES;
+        [self refreshCurrentUserFromCloudIfNeeded];
         NSString *username = self.username;
         NSString *sessionID = self.sessionID;
         NSString *token = self.token;
@@ -1408,7 +1554,11 @@ static NSInteger YXAccParsePermissionLevel(NSDictionary *user) {
             [self showPendingKickAlertIfPossible];
             return;
         }
-        if (self.isLoggedIn) [self startSessionMonitoring];
+        if (self.isLoggedIn) {
+            self.lastProfileSyncTime = 0;
+            [self refreshCurrentUserFromCloudIfNeeded];
+            [self startSessionMonitoring];
+        }
     });
 }
 

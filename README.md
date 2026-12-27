@@ -1,8 +1,17 @@
-# 随心下 · 纯 Objective-C 全功能版 v2.18.0（Linux 交叉编译直出未签名 IPA）
+# 随心下 · 纯 Objective-C 全功能版 v2.19.0（Linux 交叉编译直出未签名 IPA）
 
 > 源码仓库：https://github.com/a1016638017-crypto/SuiXinXia （公开仓库，AGPL-3.0-or-later；完整源码同时随安装包附带「随心下-ObjC版源码.zip」）
 >
-> 版本号：`CFBundleShortVersionString = 2.18.0`，`CFBundleVersion = 56`（定义在 `native/Info.plist`；App 内「设置 › 版本」直接读取 Info.plist 显示，不再写死）。以后升版本只改 `Info.plist` 这两个字段即可。
+> 版本号：`CFBundleShortVersionString = 2.19.0`，`CFBundleVersion = 57`（定义在 `native/Info.plist`；App 内「设置 › 版本」直接读取 Info.plist 显示，不再写死）。以后升版本只改 `Info.plist` 这两个字段即可。
+
+## v2.19.0 更新（高级管理新增细粒度权限管理：发布 / 编辑 / 删除云公告）
+
+- 在「高级管理 › 新增 / 编辑二级账号」页面新增**权限管理**区域，可分别开关二级账号的**云公告发布权限、编辑权限（含置顶 / 取消置顶）、删除权限**，二级账号默认全部开启。
+- 权限保存到云端 `users.json` 的 `permissions` 对象（`announcement_publish`、`announcement_edit`、`announcement_delete`），现有二级账号 `002` 已默认开启全部三项权限；权限键设计可扩展，后续新增权限可直接加入同一管理界面。
+- 云公告入口与操作按权限逐项校验：发布、编辑（含置顶）、删除分别判断；无权限时给出明确提示，编辑页删除按钮也只在拥有删除权限时显示。
+- 二级账号在其他设备修改权限后会自动同步（App 前台轮询与回到前台时刷新），通知界面更新并立即按新权限校验。
+- 一级权限始终拥有全部权限；三级权限仍为只读。二级账号管理界面列表副标题会显示当前已开启的云公告权限。
+- 版本号 `2.19.0`（构建 `57`）；本版本为普通可选更新（`update.json` 默认 `force=false`、`minimum_version="0"`）。
 
 ## v2.18.0 更新（高级管理：二级账号管理；个人资料编辑）
 

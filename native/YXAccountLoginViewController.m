@@ -318,7 +318,7 @@
 
     // 说明文案
     UILabel *footer = [UILabel new];
-    footer.text = @"权限等级：一级权限最高（发布 / 编辑 / 置顶 / 删除云公告），二级权限可发布 / 编辑 / 置顶云公告，三级权限为普通用户（仅查看）。\n同一账号仅限一台设备登录，在其他设备登录后，本机将自动退出并提示。\n账号密码不会以明文保存在本机，也不会以明文上传。";
+    footer.text = @"权限等级：一级权限最高（拥有全部云公告权限并可管理二级账号）；二级权限按一级账号在「高级管理」中开启的云公告权限执行（发布 / 编辑 / 置顶 / 删除，默认全部开启）；三级权限为普通用户（仅查看）。\n同一账号仅限一台设备登录，在其他设备登录后，本机将自动退出并提示。\n账号密码不会以明文保存在本机，也不会以明文上传。";
     footer.font = [UIFont systemFontOfSize:13 weight:UIFontWeightRegular];
     footer.textColor = [UIColor secondaryLabelColor];
     footer.numberOfLines = 0;
@@ -394,7 +394,15 @@
     if (manager.permissionLevel == 1) {
         hintLabel.text = @"最高权限：可发布、编辑、置顶、删除云公告";
     } else if (manager.permissionLevel == 2) {
-        hintLabel.text = @"可发布、编辑、置顶云公告，不可删除云公告";
+        NSMutableArray<NSString *> *enabled = [NSMutableArray array];
+        if (manager.canPublishAnnouncements) [enabled addObject:@"发布"];
+        if (manager.canEditAnnouncements) [enabled addObject:@"编辑 / 置顶"];
+        if (manager.canDeleteAnnouncements) [enabled addObject:@"删除"];
+        if (enabled.count > 0) {
+            hintLabel.text = [NSString stringWithFormat:@"二级权限：已开启云公告 %@ 权限", [enabled componentsJoinedByString:@"、"]];
+        } else {
+            hintLabel.text = @"二级权限：暂未开启云公告权限，请联系一级权限账号";
+        }
     } else {
         hintLabel.text = @"普通用户权限：仅可查看云公告，不能管理云公告";
     }
@@ -565,7 +573,8 @@
     YXAccountEditViewController *editor = [[YXAccountEditViewController alloc] initWithMode:YXAccountEditModeEditSelf
                                                                            originalUsername:manager.username
                                                                               initialUsername:manager.username
-                                                                         initialAvatarBase64:manager.avatarBase64];
+                                                                         initialAvatarBase64:manager.avatarBase64
+                                                                       initialPermissions:nil];
     [self.navigationController pushViewController:editor animated:YES];
 }
 
