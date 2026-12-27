@@ -1,13 +1,13 @@
 {
-  "latest_version": "2.10.1",
+  "latest_version": "2.10.2",
   "minimum_version": "1.0.0",
   "force": false,
   "enabled": true,
   "download_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/latest",
-  "ipa_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/download/v2.10.1/SuiXinXia-v2.10.1-unsigned.ipa",
-  "ipa_name": "SuiXinXia-v2.10.1-unsigned.ipa",
-  "ipa_size": 1741749,
-  "ipa_sha256": "679c5d234c3cd9e60ae14df6b528c49ee8bde7c68196b94112c9a895c00ad577",
-  "release_notes": "解析页「支持范围」恢复旧版文字说明；账号页 19 个平台替换真实 Logo；修复正在下载的任务左滑删除卡回的问题，进度刷新改为原地更新不再打断手势；所有原有功能不变。",
+  "ipa_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/download/v2.10.2/SuiXinXia-v2.10.2-unsigned.ipa",
+  "ipa_name": "SuiXinXia-v2.10.2-unsigned.ipa",
+  "ipa_size": 1741594,
+  "ipa_sha256": "262993737d3cf91540fa79a0e918c16ab0ba47ac7be2c1cfbe37b76849097420",
+  "release_notes": "修复账号页已登录平台的在线绿点被平台 Logo 遮挡的问题：调整层级让绿点显示在图标之上，并微调到图标右下角。",
   "published_at": "2026-12-27"
 }
