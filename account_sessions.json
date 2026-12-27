@@ -1,11 +1,17 @@
 {
   "version" : 1,
-  "updated_at" : "2026-12-27T23:00:26+08:00",
+  "updated_at" : "2026-12-27T23:15:19+08:00",
   "sessions" : {
     "001" : {
       "session_id" : "13C815D4-DC71-4E53-9BF6-AA2222ECB963",
       "device_id" : "E2850CAA-06B3-457C-B429-FCCD12645A44",
       "login_at" : "2026-12-27T23:00:25+08:00",
+      "device_name" : "iPhone"
+    },
+    "002" : {
+      "session_id" : "D93781E8-2C62-4CAD-B0C9-FA46E5EAD619",
+      "device_id" : "49EAF380-81E4-4518-AF7A-129D5465ACCD",
+      "login_at" : "2026-12-27T23:15:17+08:00",
       "device_name" : "iPhone"
     }
   }
