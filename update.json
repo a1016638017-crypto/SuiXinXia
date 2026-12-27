@@ -1,0 +1,9 @@
+{
+  "latest_version": "2.9.0",
+  "minimum_version": "1.0.0",
+  "force": false,
+  "enabled": true,
+  "download_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/latest",
+  "release_notes": "新增 GitHub 云端更新检查；设置 › 关于可手动检查更新。",
+  "published_at": "2026-12-27"
+}
