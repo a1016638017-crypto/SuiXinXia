@@ -1,0 +1,52 @@
+//
+//  YXUserAccountManager.h
+//  随心下 —— 管理员账号登录、云端校验与单设备会话管理
+//
+//  设计说明：
+//   - 账号配置文件：GitHub 仓库根目录 users.json（仅保存 PBKDF2 加盐哈希与
+//     由密码派生密钥 AES-256-CBC 加密的发布凭证，不保存明文密码）
+//   - 在线设备文件：GitHub 仓库根目录 account_sessions.json
+//     记录每个账号当前有效设备的 session_id，用于单设备登录互踢
+//   - 登录成功后本地钥匙串只保存当前账号、发布凭证、session_id 与设备标识，
+//     不保存明文密码
+//
+
+#import <Foundation/Foundation.h>
+
+NS_ASSUME_NONNULL_BEGIN
+
+/// 账号登录状态变化（登录成功 / 主动退出 / 被其他设备踢下线）时在主线程发出
+extern NSString *const YXUserAccountDidChangeNotification;
+
+@interface YXUserAccountManager : NSObject
+
++ (instancetype)shared;
+
+@property (nonatomic, assign, readonly) BOOL isLoggedIn;
+@property (nonatomic, assign, readonly) BOOL isAdmin;
+@property (nonatomic, copy, readonly, nullable) NSString *username;
+@property (nonatomic, copy, readonly, nullable) NSString *displayName;
+@property (nonatomic, copy, readonly, nullable) NSString *role;   // admin / user
+@property (nonatomic, copy, readonly, nullable) NSString *token;  // 仅管理员账号可用，内存中保存
+@property (nonatomic, copy, readonly, nullable) NSString *sessionID;
+
+/// 读取并校验云端 users.json 中的用户名密码；校验通过后解密发布凭证并写入
+/// 云端 account_sessions.json（覆盖该账号旧设备的会话，实现单设备登录）。
+/// completion 总是在主线程回调。
+- (void)loginWithUsername:(NSString *)username
+                 password:(NSString *)password
+               completion:(void (^)(BOOL success, NSString * _Nullable message))completion;
+
+/// 主动退出登录：清除本机钥匙串凭证，并尽力清理云端当前会话记录。
+/// completion 在主线程回调，即使云端清理失败本机也视为已退出。
+- (void)logoutWithCompletion:(nullable void (^)(BOOL success, NSString * _Nullable message))completion;
+
+/// 立即向云端检查当前账号的 session_id 是否仍是本机（被其他设备登录时自动下线并提示）
+- (void)checkSessionNow;
+
+/// 启动前台轮询 + 回前台检查（App 启动时调用一次即可）
+- (void)startSessionMonitoring;
+
+@end
+
+NS_ASSUME_NONNULL_END

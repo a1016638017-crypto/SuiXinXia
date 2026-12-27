@@ -776,8 +776,8 @@ static NSArray<NSString *> *YXAnnounceEditorParseAuthors(NSString *raw) {
         if (!strongSelf) return;
         if (!success) {
             NSString *msg = message ?: @"";
-            if ([msg isEqualToString:@"已取消开发者验证"] || [msg isEqualToString:@"正在验证开发者身份"]) return;
-            [strongSelf showAlertWithTitle:@"验证失败" message:msg.length ? msg : @"请重试验证"];
+            if ([msg isEqualToString:@"已取消管理员登录"] || [msg isEqualToString:@"正在登录管理员账号"]) return;
+            [strongSelf showAlertWithTitle:@"权限校验失败" message:msg.length ? msg : @"请重试登录管理员账号"];
             return;
         }
         [strongSelf confirmDelete];
@@ -944,8 +944,8 @@ static NSArray<NSString *> *YXAnnounceEditorParseAuthors(NSString *raw) {
         if (!strongSelf) return;
         if (!success) {
             NSString *msg = message ?: @"";
-            if ([msg isEqualToString:@"已取消开发者验证"] || [msg isEqualToString:@"正在验证开发者身份"]) return;
-            [strongSelf showAlertWithTitle:@"验证失败" message:msg.length ? msg : @"请重试验证"];
+            if ([msg isEqualToString:@"已取消管理员登录"] || [msg isEqualToString:@"正在登录管理员账号"]) return;
+            [strongSelf showAlertWithTitle:@"权限校验失败" message:msg.length ? msg : @"请重试登录管理员账号"];
             return;
         }
         [strongSelf presentEditorForAnnouncement];
@@ -1052,8 +1052,8 @@ static NSArray<NSString *> *YXAnnounceEditorParseAuthors(NSString *raw) {
         if (!strongSelf) return;
         if (!success) {
             NSString *msg = message ?: @"";
-            if ([msg isEqualToString:@"已取消开发者验证"] || [msg isEqualToString:@"正在验证开发者身份"]) return;
-            [strongSelf showAlertWithTitle:@"验证失败" message:msg.length ? msg : @"请重试验证"];
+            if ([msg isEqualToString:@"已取消管理员登录"] || [msg isEqualToString:@"正在登录管理员账号"]) return;
+            [strongSelf showAlertWithTitle:@"权限校验失败" message:msg.length ? msg : @"请重试登录管理员账号"];
             return;
         }
         [strongSelf presentAnnouncementEditor];
@@ -1157,7 +1157,7 @@ static NSArray<NSString *> *YXAnnounceEditorParseAuthors(NSString *raw) {
     title.textAlignment = NSTextAlignmentCenter;
 
     UILabel *sub = [UILabel new];
-    sub.text = self.loadError.length ? self.loadError : @"开发者发布云公告后会显示在这里";
+    sub.text = self.loadError.length ? self.loadError : @"管理员发布云公告后会显示在这里";
     sub.font = [UIFont systemFontOfSize:14 weight:UIFontWeightRegular];
     sub.textColor = [UIColor secondaryLabelColor];
     sub.textAlignment = NSTextAlignmentCenter;

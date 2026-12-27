@@ -1,13 +1,13 @@
 {
-  "latest_version": "2.15.3",
-  "minimum_version": "0",
-  "force": false,
+  "latest_version": "2.16.0",
+  "minimum_version": "2.16.0",
+  "force": true,
   "enabled": true,
   "download_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/latest",
-  "ipa_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/download/v2.15.3/SuiXinXia-v2.15.3-unsigned.ipa",
-  "ipa_name": "SuiXinXia-v2.15.3-unsigned.ipa",
-  "ipa_size": 1001078,
-  "ipa_sha256": "14f38b8f1f68eca6a5711438320af020862103948200f52600616981ace26476",
-  "release_notes": "修复开屏文明网海报总是显示同一张旧图：为中国文明网增加定向 HTTP 例外并优化随机逻辑，隐私政策同步补充说明。",
+  "ipa_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/download/v2.16.0/SuiXinXia-v2.16.0-unsigned.ipa",
+  "ipa_name": "SuiXinXia-v2.16.0-unsigned.ipa",
+  "ipa_size": 1028091,
+  "ipa_sha256": "3df0cce412142d90627d5066bf15e06d05651563977414a27831a28348460c05",
+  "release_notes": "新增设置页「个人信息」与管理员账号登录（001 / 002）；云公告新增、编辑、删除、置顶统一改为管理员账号权限校验；同一账号仅限一台设备登录，其他设备登录后旧设备自动下线并提示；移除旧版开发者密钥文件验证；隐私政策同步更新。本版本为强制更新。",
   "published_at": "2026-12-27"
 }

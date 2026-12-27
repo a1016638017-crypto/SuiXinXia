@@ -1,6 +1,6 @@
 //
 //  YXAnnouncementAdmin.h
-//  随心下 —— 云公告开发者管理：云端验证开发者密钥，写入 / 删除云端 announcements.json
+//  随心下 —— 云公告管理：管理员账号登录后写入 / 删除 / 编辑 / 置顶云端 announcements.json
 //
 
 #import <Foundation/Foundation.h>
@@ -10,25 +10,9 @@ NS_ASSUME_NONNULL_BEGIN
 @interface YXAnnouncementAdmin : NSObject
 + (instancetype)shared;
 
-/// 已验证通过的发布凭证（内存中保存；验证结果同时持久化到钥匙串）
+/// 当前已登录管理员账号解密得到的发布凭证（内存中保存）
 @property (nonatomic, copy, readonly, nullable) NSString *verifiedToken;
 @property (nonatomic, assign, readonly) BOOL isVerified;
-
-- (void)clearVerification;
-
-/// 是否已有保存到钥匙串的验证信息（App 重启/升级后用于自动恢复验证）
-- (BOOL)hasSavedVerification;
-
-/// 自动恢复上次的开发者验证（优先读取已保存的凭证，没有则用保存的密钥重新向云端验证）
-- (void)restoreVerificationWithCompletion:(void (^)(BOOL verified))completion;
-
-/// 读取 / 清除保存在钥匙串中的开发者密钥
-- (nullable NSString *)savedDeveloperKey;
-- (void)clearSavedDeveloperKey;
-
-/// 把密钥文件内容发给 GitHub 云端验证身份；验证通过后本次运行期间保持已验证
-- (void)verifyKey:(NSString *)key
-       completion:(void (^)(BOOL success, NSString * _Nullable message))completion;
 
 /// 新增一条云公告并覆盖上传 announcements.json
 - (void)addAnnouncementWithTitle:(NSString *)title

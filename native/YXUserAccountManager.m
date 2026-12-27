@@ -1,0 +1,738 @@
+//
+//  YXUserAccountManager.m
+//  随心下 —— 管理员账号登录、云端校验与单设备会话管理
+//
+
+#import "YXUserAccountManager.h"
+#import "YXUI.h"
+#import <UIKit/UIKit.h>
+#import <CommonCrypto/CommonDigest.h>
+#import <CommonCrypto/CommonCryptor.h>
+#import <CommonCrypto/CommonKeyDerivation.h>
+#import <Security/Security.h>
+
+NSString *const YXUserAccountDidChangeNotification = @"YXUserAccountDidChangeNotification";
+
+static NSString *const kYXAccRawBase = @"https://raw.githubusercontent.com/a1016638017-crypto/SuiXinXia/";
+static NSString *const kYXAccAtomURL = @"https://github.com/a1016638017-crypto/SuiXinXia/commits/main.atom";
+static NSString *const kYXAccUsersPath = @"users.json";
+static NSString *const kYXAccSessionsContentsURL =
+    @"https://api.github.com/repos/a1016638017-crypto/SuiXinXia/contents/account_sessions.json";
+static NSString *const kYXAccKeychainService = @"com.suixinxia.app.account";
+static NSString *const kYXAccKeychainSessionAccount = @"current_session";
+static NSString *const kYXAccKeychainDeviceAccount = @"device_id";
+static const NSTimeInterval kYXAccPollInterval = 8.0;
+
+static NSString *YXAccTrim(id value) {
+    if (![value isKindOfClass:[NSString class]]) return @"";
+    return [(NSString *)value stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+}
+
+static NSString *YXAccISODateString(void) {
+    NSISO8601DateFormatter *fmt = [NSISO8601DateFormatter new];
+    fmt.formatOptions = NSISO8601DateFormatWithInternetDateTime;
+    fmt.timeZone = [NSTimeZone timeZoneForSecondsFromGMT:8 * 3600];
+    return [fmt stringFromDate:[NSDate date]] ?: @"";
+}
+
+static NSString *YXAccLatestCommitSHA(NSData *data) {
+    if (![data isKindOfClass:[NSData class]] || data.length == 0) return nil;
+    NSString *text = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+    if (text.length == 0) return nil;
+    NSRegularExpression *regex = [NSRegularExpression regularExpressionWithPattern:@"Commit/([0-9a-f]{40})" options:0 error:nil];
+    NSTextCheckingResult *match = [regex firstMatchInString:text options:0 range:NSMakeRange(0, text.length)];
+    if (!match || match.numberOfRanges < 2) return nil;
+    return [text substringWithRange:[match rangeAtIndex:1]];
+}
+
+@interface YXUserAccountManager ()
+@property (nonatomic, copy, readwrite, nullable) NSString *username;
+@property (nonatomic, copy, readwrite, nullable) NSString *displayName;
+@property (nonatomic, copy, readwrite, nullable) NSString *role;
+@property (nonatomic, copy, readwrite, nullable) NSString *token;
+@property (nonatomic, copy, readwrite, nullable) NSString *sessionID;
+@property (nonatomic, copy) NSString *deviceID;
+@property (nonatomic, strong) NSURLSession *session;
+@property (nonatomic, strong, nullable) NSTimer *pollTimer;
+@property (nonatomic, assign) BOOL checkingSession;
+@property (nonatomic, assign) BOOL loginInProgress;
+@property (nonatomic, assign) BOOL kickedAlertShowing;
+@property (nonatomic, copy, nullable) NSString *pendingKickUsername;
+@end
+
+@implementation YXUserAccountManager
+
++ (instancetype)shared {
+    static YXUserAccountManager *instance;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        instance = [YXUserAccountManager new];
+    });
+    return instance;
+}
+
+- (instancetype)init {
+    self = [super init];
+    if (self) {
+        NSURLSessionConfiguration *cfg = [NSURLSessionConfiguration ephemeralSessionConfiguration];
+        cfg.timeoutIntervalForRequest = 12;
+        cfg.timeoutIntervalForResource = 25;
+        cfg.requestCachePolicy = NSURLRequestReloadIgnoringLocalCacheData;
+        _session = [NSURLSession sessionWithConfiguration:cfg];
+        _deviceID = [self loadOrCreateDeviceID];
+        [self loadLocalSession];
+        NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
+        [nc addObserver:self selector:@selector(onAppDidBecomeActive:) name:UIApplicationDidBecomeActiveNotification object:nil];
+        [nc addObserver:self selector:@selector(onAppDidEnterBackground:) name:UIApplicationDidEnterBackgroundNotification object:nil];
+        if (self.isLoggedIn) {
+            __weak typeof(self) weakSelf = self;
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.8 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                [weakSelf startSessionMonitoring];
+            });
+        }
+    }
+    return self;
+}
+
+- (void)dealloc {
+    [[NSNotificationCenter defaultCenter] removeObserver:self];
+    [_pollTimer invalidate];
+}
+
+#pragma mark - 对外属性
+
+- (BOOL)isLoggedIn {
+    return self.username.length > 0 && self.sessionID.length > 0 && self.token.length > 0;
+}
+
+- (BOOL)isAdmin {
+    return self.isLoggedIn && [self.role isEqualToString:@"admin"];
+}
+
+#pragma mark - 钥匙串本地存储
+
+- (nullable NSData *)keychainDataForAccount:(NSString *)account {
+    NSDictionary *query = @{
+        (__bridge id)kSecClass: (__bridge id)kSecClassGenericPassword,
+        (__bridge id)kSecAttrService: kYXAccKeychainService,
+        (__bridge id)kSecAttrAccount: account,
+        (__bridge id)kSecReturnData: @YES,
+        (__bridge id)kSecMatchLimit: (__bridge id)kSecMatchLimitOne,
+    };
+    CFTypeRef result = NULL;
+    OSStatus status = SecItemCopyMatching((__bridge CFDictionaryRef)query, &result);
+    if (status != errSecSuccess || !result) return nil;
+    NSData *data = (__bridge_transfer NSData *)result;
+    return [data isKindOfClass:[NSData class]] ? data : nil;
+}
+
+- (void)setKeychainData:(NSData *)data forAccount:(NSString *)account {
+    if (data.length == 0) return;
+    NSDictionary *query = @{
+        (__bridge id)kSecClass: (__bridge id)kSecClassGenericPassword,
+        (__bridge id)kSecAttrService: kYXAccKeychainService,
+        (__bridge id)kSecAttrAccount: account,
+    };
+    SecItemDelete((__bridge CFDictionaryRef)query);
+    NSMutableDictionary *add = [query mutableCopy];
+    add[(__bridge id)kSecValueData] = data;
+    add[(__bridge id)kSecAttrAccessible] = (__bridge id)kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly;
+    SecItemAdd((__bridge CFDictionaryRef)add, NULL);
+}
+
+- (void)deleteKeychainForAccount:(NSString *)account {
+    NSDictionary *query = @{
+        (__bridge id)kSecClass: (__bridge id)kSecClassGenericPassword,
+        (__bridge id)kSecAttrService: kYXAccKeychainService,
+        (__bridge id)kSecAttrAccount: account,
+    };
+    SecItemDelete((__bridge CFDictionaryRef)query);
+}
+
+- (NSString *)loadOrCreateDeviceID {
+    NSData *data = [self keychainDataForAccount:kYXAccKeychainDeviceAccount];
+    NSString *value = data ? YXAccTrim([[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding]) : @"";
+    if (value.length == 0) {
+        value = [[NSUUID UUID] UUIDString];
+        [self setKeychainData:[value dataUsingEncoding:NSUTF8StringEncoding] forAccount:kYXAccKeychainDeviceAccount];
+    }
+    return value;
+}
+
+- (void)loadLocalSession {
+    NSData *data = [self keychainDataForAccount:kYXAccKeychainSessionAccount];
+    if (data.length == 0) return;
+    id obj = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+    if (![obj isKindOfClass:[NSDictionary class]]) {
+        [self deleteKeychainForAccount:kYXAccKeychainSessionAccount];
+        return;
+    }
+    NSDictionary *dict = (NSDictionary *)obj;
+    NSString *username = YXAccTrim(dict[@"username"]);
+    NSString *sessionID = YXAccTrim(dict[@"session_id"]);
+    NSString *token = YXAccTrim(dict[@"token"]);
+    if (username.length == 0 || sessionID.length == 0 || token.length == 0) {
+        [self deleteKeychainForAccount:kYXAccKeychainSessionAccount];
+        return;
+    }
+    self.username = username;
+    self.displayName = YXAccTrim(dict[@"display_name"]).length ? YXAccTrim(dict[@"display_name"]) : username;
+    self.role = YXAccTrim(dict[@"role"]).length ? YXAccTrim(dict[@"role"]) : @"user";
+    self.token = token;
+    self.sessionID = sessionID;
+}
+
+- (void)saveLocalSession {
+    if (!self.isLoggedIn) return;
+    NSDictionary *dict = @{
+        @"username": self.username ?: @"",
+        @"display_name": self.displayName ?: self.username ?: @"",
+        @"role": self.role ?: @"user",
+        @"token": self.token ?: @"",
+        @"session_id": self.sessionID ?: @"",
+        @"device_id": self.deviceID ?: @"",
+        @"saved_at": YXAccISODateString(),
+    };
+    NSData *data = [NSJSONSerialization dataWithJSONObject:dict options:0 error:nil];
+    if (data.length > 0) [self setKeychainData:data forAccount:kYXAccKeychainSessionAccount];
+}
+
+- (void)notifyAccountChanged {
+    void (^post)(void) = ^{
+        [[NSNotificationCenter defaultCenter] postNotificationName:YXUserAccountDidChangeNotification object:self];
+    };
+    if ([NSThread isMainThread]) post();
+    else dispatch_async(dispatch_get_main_queue(), post);
+}
+
+- (void)clearLocalSessionWithoutRemote {
+    [self stopPollTimer];
+    self.username = nil;
+    self.displayName = nil;
+    self.role = nil;
+    self.token = nil;
+    self.sessionID = nil;
+    [self deleteKeychainForAccount:kYXAccKeychainSessionAccount];
+    [self notifyAccountChanged];
+}
+
+#pragma mark - 加密与哈希
+
+- (nullable NSData *)deriveLoginKey:(NSString *)password salt:(NSData *)salt iterations:(NSUInteger)iterations {
+    if (password.length == 0 || salt.length == 0 || iterations == 0) return nil;
+    NSData *pwData = [password dataUsingEncoding:NSUTF8StringEncoding];
+    if (pwData.length == 0) return nil;
+    unsigned char derived[32];
+    int status = CCKeyDerivationPBKDF(kCCPBKDF2,
+                                      (const char *)pwData.bytes, pwData.length,
+                                      (const uint8_t *)salt.bytes, salt.length,
+                                      kCCPRFHmacAlgSHA256, (uint)iterations,
+                                      derived, sizeof(derived));
+    if (status != kCCSuccess) return nil;
+    return [NSData dataWithBytes:derived length:sizeof(derived)];
+}
+
+- (nullable NSData *)sha256Data:(NSData *)data {
+    if (!data) return nil;
+    unsigned char digest[CC_SHA256_DIGEST_LENGTH];
+    CC_SHA256(data.bytes, (CC_LONG)data.length, digest);
+    return [NSData dataWithBytes:digest length:CC_SHA256_DIGEST_LENGTH];
+}
+
+- (NSString *)hexStringFromData:(nullable NSData *)data {
+    if (!data) return @"";
+    const unsigned char *bytes = data.bytes;
+    NSMutableString *hex = [NSMutableString stringWithCapacity:data.length * 2];
+    for (NSUInteger i = 0; i < data.length; i++) {
+        [hex appendFormat:@"%02x", bytes[i]];
+    }
+    return hex.copy;
+}
+
+- (BOOL)constantTimeEquals:(NSString *)a b:(NSString *)b {
+    NSData *da = [a dataUsingEncoding:NSUTF8StringEncoding];
+    NSData *db = [b dataUsingEncoding:NSUTF8StringEncoding];
+    if (da.length != db.length) return NO;
+    const unsigned char *pa = da.bytes;
+    const unsigned char *pb = db.bytes;
+    unsigned char diff = 0;
+    for (NSUInteger i = 0; i < da.length; i++) diff |= (unsigned char)(pa[i] ^ pb[i]);
+    return diff == 0;
+}
+
+- (nullable NSData *)aesDecryptData:(NSData *)cipher key:(NSData *)key iv:(NSData *)iv {
+    if (cipher.length == 0 || key.length != kCCKeySizeAES256 || iv.length != kCCBlockSizeAES128) return nil;
+    NSMutableData *out = [NSMutableData dataWithLength:cipher.length + kCCBlockSizeAES128];
+    size_t outLength = 0;
+    CCCryptorStatus status = CCCrypt(kCCDecrypt, kCCAlgorithmAES, kCCOptionPKCS7Padding,
+                                     key.bytes, kCCKeySizeAES256, iv.bytes,
+                                     cipher.bytes, cipher.length,
+                                     out.mutableBytes, out.length, &outLength);
+    if (status != kCCSuccess) return nil;
+    out.length = outLength;
+    return out.copy;
+}
+
+#pragma mark - 网络请求
+
+- (NSMutableURLRequest *)requestWithURL:(NSString *)urlString
+                                 method:(NSString *)method
+                                  token:(nullable NSString *)token
+                               bodyData:(nullable NSData *)bodyData {
+    NSURL *url = [NSURL URLWithString:urlString];
+    NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:url];
+    req.HTTPMethod = method;
+    req.cachePolicy = NSURLRequestReloadIgnoringLocalCacheData;
+    req.timeoutInterval = 15;
+    [req setValue:@"SuiXinXia" forHTTPHeaderField:@"User-Agent"];
+    [req setValue:@"application/vnd.github+json" forHTTPHeaderField:@"Accept"];
+    [req setValue:@"2022-11-28" forHTTPHeaderField:@"X-GitHub-Api-Version"];
+    if (token.length > 0) {
+        [req setValue:[@"Bearer " stringByAppendingString:token] forHTTPHeaderField:@"Authorization"];
+    }
+    if (bodyData.length > 0) {
+        req.HTTPBody = bodyData;
+        [req setValue:@"application/json" forHTTPHeaderField:@"Content-Type"];
+    }
+    return req;
+}
+
+- (NSString *)errorMessageFromData:(nullable NSData *)data fallback:(NSString *)fallback {
+    if (![data isKindOfClass:[NSData class]] || data.length == 0) return fallback;
+    id obj = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+    if ([obj isKindOfClass:[NSDictionary class]]) {
+        id msg = ((NSDictionary *)obj)[@"message"];
+        if ([msg isKindOfClass:[NSString class]] && [(NSString *)msg length] > 0) return (NSString *)msg;
+    }
+    return fallback;
+}
+
+/// 用 commits/main.atom 的最新 commit SHA 读取 raw 文件，绕过 raw/main 的 CDN 缓存
+- (void)fetchUsersJSONWithCompletion:(void (^)(NSDictionary * _Nullable obj, NSString * _Nullable errorMessage))completion {
+    if (!completion) return;
+    NSMutableURLRequest *atomReq = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:kYXAccAtomURL]];
+    atomReq.cachePolicy = NSURLRequestReloadIgnoringLocalCacheData;
+    atomReq.timeoutInterval = 8;
+    [atomReq setValue:@"application/atom+xml, application/xml" forHTTPHeaderField:@"Accept"];
+    [atomReq setValue:@"SuiXinXia" forHTTPHeaderField:@"User-Agent"];
+
+    [[self.session dataTaskWithRequest:atomReq completionHandler:^(NSData * _Nullable atomData, NSURLResponse * _Nullable atomResponse, NSError * _Nullable atomError) {
+        NSString *sha = nil;
+        NSHTTPURLResponse *atomHTTP = [atomResponse isKindOfClass:[NSHTTPURLResponse class]] ? (NSHTTPURLResponse *)atomResponse : nil;
+        if (!atomError && (!atomHTTP || (atomHTTP.statusCode >= 200 && atomHTTP.statusCode < 300))) {
+            sha = YXAccLatestCommitSHA(atomData);
+        }
+        NSString *ts = [NSString stringWithFormat:@"%.0f", [[NSDate date] timeIntervalSince1970] * 1000];
+        NSString *urlString = sha.length > 0
+            ? [NSString stringWithFormat:@"%@%@/%@?t=%@", kYXAccRawBase, sha, kYXAccUsersPath, ts]
+            : [NSString stringWithFormat:@"%@main/%@?t=%@", kYXAccRawBase, kYXAccUsersPath, ts];
+        NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:urlString]];
+        req.cachePolicy = NSURLRequestReloadIgnoringLocalCacheData;
+        req.timeoutInterval = 10;
+        [req setValue:@"application/json" forHTTPHeaderField:@"Accept"];
+        [req setValue:@"SuiXinXia" forHTTPHeaderField:@"User-Agent"];
+        [[self.session dataTaskWithRequest:req completionHandler:^(NSData * _Nullable data, NSURLResponse * _Nullable response, NSError * _Nullable error) {
+            NSHTTPURLResponse *http = [response isKindOfClass:[NSHTTPURLResponse class]] ? (NSHTTPURLResponse *)response : nil;
+            if (error) {
+                completion(nil, @"无法连接云端账号服务，请检查网络后重试");
+                return;
+            }
+            if (http && http.statusCode == 404) {
+                completion(nil, @"云端账号配置不存在，请联系开发者");
+                return;
+            }
+            if (!http || http.statusCode < 200 || http.statusCode >= 300) {
+                completion(nil, [NSString stringWithFormat:@"读取云端账号配置失败（HTTP %ld）", (long)(http ? http.statusCode : 0)]);
+                return;
+            }
+            id obj = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+            if (![obj isKindOfClass:[NSDictionary class]] || ![((NSDictionary *)obj)[@"users"] isKindOfClass:[NSArray class]]) {
+                completion(nil, @"云端账号配置格式异常");
+                return;
+            }
+            completion((NSDictionary *)obj, nil);
+        }] resume];
+    }] resume];
+}
+
+- (void)fetchSessionsDocumentWithToken:(NSString *)token
+                            completion:(void (^)(NSMutableDictionary * _Nullable doc,
+                                                 NSString * _Nullable sha,
+                                                 NSString * _Nullable errorMessage))completion {
+    if (!completion) return;
+    NSMutableURLRequest *req = [self requestWithURL:[kYXAccSessionsContentsURL stringByAppendingString:@"?ref=main"]
+                                             method:@"GET"
+                                              token:token
+                                           bodyData:nil];
+    [[self.session dataTaskWithRequest:req completionHandler:^(NSData * _Nullable data, NSURLResponse * _Nullable response, NSError * _Nullable error) {
+        NSHTTPURLResponse *http = [response isKindOfClass:[NSHTTPURLResponse class]] ? (NSHTTPURLResponse *)response : nil;
+        if (error) {
+            completion(nil, nil, @"无法连接云端账号服务，请检查网络后重试");
+            return;
+        }
+        NSInteger status = http ? http.statusCode : 0;
+        if (status == 404) {
+            // 云端还没有会话文件时按空会话处理（首次 PUT 会自动创建）
+            NSMutableDictionary *empty = [@{@"version": @1, @"sessions": [NSMutableDictionary dictionary]} mutableCopy];
+            completion(empty, nil, nil);
+            return;
+        }
+        if (status == 401 || status == 403) {
+            completion(nil, nil, @"云端账号登录凭证无效或权限不足，请联系开发者更新账号配置");
+            return;
+        }
+        if (status < 200 || status >= 300) {
+            completion(nil, nil, [self errorMessageFromData:data fallback:[NSString stringWithFormat:@"读取云端账号会话失败（HTTP %ld）", (long)status]]);
+            return;
+        }
+        id obj = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+        if (![obj isKindOfClass:[NSDictionary class]]) {
+            completion(nil, nil, @"云端账号会话数据格式异常");
+            return;
+        }
+        NSDictionary *meta = (NSDictionary *)obj;
+        NSString *sha = [meta[@"sha"] isKindOfClass:[NSString class]] ? meta[@"sha"] : nil;
+        NSString *contentB64 = [meta[@"content"] isKindOfClass:[NSString class]] ? meta[@"content"] : nil;
+        NSMutableDictionary *doc = nil;
+        if (contentB64.length > 0) {
+            NSData *raw = [[NSData alloc] initWithBase64EncodedString:contentB64 options:NSDataBase64DecodingIgnoreUnknownCharacters];
+            id docObj = raw ? [NSJSONSerialization JSONObjectWithData:raw options:0 error:nil] : nil;
+            if ([docObj isKindOfClass:[NSDictionary class]]) doc = [(NSDictionary *)docObj mutableCopy];
+        }
+        if (!doc) {
+            doc = [@{@"version": @1, @"sessions": [NSMutableDictionary dictionary]} mutableCopy];
+        }
+        if (![doc[@"sessions"] isKindOfClass:[NSDictionary class]]) {
+            doc[@"sessions"] = [NSMutableDictionary dictionary];
+        }
+        completion(doc, sha, nil);
+    }] resume];
+}
+
+- (void)putSessionsDocument:(NSDictionary *)doc
+                      token:(NSString *)token
+                        sha:(nullable NSString *)sha
+                    message:(NSString *)message
+                 completion:(void (^)(BOOL success, BOOL conflict, NSString * _Nullable errorMessage))completion {
+    NSError *jsonError = nil;
+    NSData *docData = [NSJSONSerialization dataWithJSONObject:doc options:NSJSONWritingPrettyPrinted error:&jsonError];
+    if (!docData || jsonError) {
+        completion(NO, NO, @"生成云端账号会话数据失败");
+        return;
+    }
+    NSMutableData *finalData = [docData mutableCopy];
+    [finalData appendBytes:"\n" length:1];
+    NSMutableDictionary *payload = [@{
+        @"message": message ?: @"chore: update account session",
+        @"content": [finalData base64EncodedStringWithOptions:0],
+        @"branch": @"main",
+    } mutableCopy];
+    if (sha.length > 0) payload[@"sha"] = sha;
+    NSData *bodyData = [NSJSONSerialization dataWithJSONObject:payload options:0 error:nil];
+    NSMutableURLRequest *req = [self requestWithURL:kYXAccSessionsContentsURL method:@"PUT" token:token bodyData:bodyData];
+    [[self.session dataTaskWithRequest:req completionHandler:^(NSData * _Nullable data, NSURLResponse * _Nullable response, NSError * _Nullable error) {
+        NSHTTPURLResponse *http = [response isKindOfClass:[NSHTTPURLResponse class]] ? (NSHTTPURLResponse *)response : nil;
+        if (error) {
+            completion(NO, NO, @"无法连接云端账号服务，请检查网络后重试");
+            return;
+        }
+        NSInteger status = http ? http.statusCode : 0;
+        if (status >= 200 && status < 300) {
+            completion(YES, NO, nil);
+            return;
+        }
+        NSString *msg = [self errorMessageFromData:data fallback:[NSString stringWithFormat:@"写入云端账号会话失败（HTTP %ld）", (long)status]];
+        BOOL conflict = (status == 409) || (status == 422 && [msg.lowercaseString containsString:@"sha"]);
+        if (status == 401 || status == 403) msg = @"云端账号登录凭证无效或权限不足，请联系开发者更新账号配置";
+        completion(NO, conflict, msg);
+    }] resume];
+}
+
+- (void)modifySessionsWithToken:(NSString *)token
+                        attempt:(NSInteger)attempt
+                         mutate:(BOOL (^)(NSMutableDictionary *sessions))mutate
+                     completion:(void (^)(BOOL success, NSString * _Nullable errorMessage))completion {
+    if (!completion) return;
+    [self fetchSessionsDocumentWithToken:token completion:^(NSMutableDictionary * _Nullable doc, NSString * _Nullable sha, NSString * _Nullable errorMessage) {
+        if (!doc) {
+            completion(NO, errorMessage ?: @"读取云端账号会话失败");
+            return;
+        }
+        id sessionsObj = doc[@"sessions"];
+        NSMutableDictionary *sessions = [sessionsObj isKindOfClass:[NSDictionary class]]
+            ? [sessionsObj mutableCopy]
+            : [NSMutableDictionary dictionary];
+        BOOL changed = mutate ? mutate(sessions) : NO;
+        if (!changed) {
+            completion(YES, nil);
+            return;
+        }
+        doc[@"sessions"] = sessions;
+        if (!doc[@"version"]) doc[@"version"] = @1;
+        doc[@"updated_at"] = YXAccISODateString();
+        [self putSessionsDocument:doc token:token sha:sha message:@"chore: update account session"
+                       completion:^(BOOL success, BOOL conflict, NSString * _Nullable msg) {
+            if (success) {
+                completion(YES, nil);
+                return;
+            }
+            if (conflict && attempt < 4) {
+                [self modifySessionsWithToken:token attempt:attempt + 1 mutate:mutate completion:completion];
+                return;
+            }
+            completion(NO, msg ?: @"更新云端账号会话失败");
+        }];
+    }];
+}
+
+#pragma mark - 登录 / 退出
+
+- (void)finishLogin:(BOOL)success
+            message:(nullable NSString *)message
+         completion:(void (^)(BOOL success, NSString * _Nullable message))completion {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (completion) completion(success, message);
+    });
+}
+
+- (void)loginWithUsername:(NSString *)username
+                 password:(NSString *)password
+               completion:(void (^)(BOOL success, NSString * _Nullable message))completion {
+    if (!completion) return;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (self.loginInProgress) {
+            completion(NO, @"正在登录，请稍候");
+            return;
+        }
+        NSString *cleanUsername = YXAccTrim(username);
+        if (cleanUsername.length == 0) {
+            completion(NO, @"请输入用户名");
+            return;
+        }
+        if (password.length == 0) {
+            completion(NO, @"请输入密码");
+            return;
+        }
+        self.loginInProgress = YES;
+        [self performLoginWithUsername:cleanUsername password:password completion:^(BOOL success, NSString * _Nullable message) {
+            self.loginInProgress = NO;
+            completion(success, message);
+        }];
+    });
+}
+
+- (void)performLoginWithUsername:(NSString *)username
+                        password:(NSString *)password
+                      completion:(void (^)(BOOL success, NSString * _Nullable message))completion {
+    [self fetchUsersJSONWithCompletion:^(NSDictionary * _Nullable config, NSString * _Nullable errorMessage) {
+        if (!config) {
+            [self finishLogin:NO message:errorMessage ?: @"读取云端账号配置失败" completion:completion];
+            return;
+        }
+        NSDictionary *user = nil;
+        for (id item in (NSArray *)config[@"users"]) {
+            if ([item isKindOfClass:[NSDictionary class]] && [YXAccTrim(((NSDictionary *)item)[@"username"]) isEqualToString:username]) {
+                user = (NSDictionary *)item;
+                break;
+            }
+        }
+        if (!user) {
+            [self finishLogin:NO message:@"用户名或密码错误" completion:completion];
+            return;
+        }
+        NSNumber *iterNum = nil;
+        if ([user[@"password_iterations"] isKindOfClass:[NSNumber class]]) iterNum = user[@"password_iterations"];
+        else if ([config[@"iterations"] isKindOfClass:[NSNumber class]]) iterNum = config[@"iterations"];
+        NSInteger iterations = iterNum ? MAX(1, iterNum.integerValue) : 120000;
+        NSString *saltB64 = YXAccTrim(user[@"salt"]);
+        NSString *hashHex = YXAccTrim(user[@"password_hash"]).lowercaseString;
+        NSString *ivB64 = YXAccTrim(user[@"iv"]);
+        NSString *cipherB64 = YXAccTrim(user[@"token_encrypted"]);
+        if (saltB64.length == 0 || hashHex.length == 0 || ivB64.length == 0 || cipherB64.length == 0) {
+            [self finishLogin:NO message:@"云端账号配置异常，请联系开发者" completion:completion];
+            return;
+        }
+        NSData *salt = [[NSData alloc] initWithBase64EncodedString:saltB64 options:NSDataBase64DecodingIgnoreUnknownCharacters];
+        NSData *loginKey = [self deriveLoginKey:password salt:salt iterations:(NSUInteger)iterations];
+        if (!loginKey) {
+            [self finishLogin:NO message:@"账号校验失败，请重试" completion:completion];
+            return;
+        }
+        NSString *calcHex = [self hexStringFromData:[self sha256Data:loginKey]];
+        if (![self constantTimeEquals:calcHex b:hashHex]) {
+            [self finishLogin:NO message:@"用户名或密码错误" completion:completion];
+            return;
+        }
+        NSData *iv = [[NSData alloc] initWithBase64EncodedString:ivB64 options:NSDataBase64DecodingIgnoreUnknownCharacters];
+        NSData *cipher = [[NSData alloc] initWithBase64EncodedString:cipherB64 options:NSDataBase64DecodingIgnoreUnknownCharacters];
+        NSData *plain = [self aesDecryptData:cipher key:loginKey iv:iv];
+        NSString *token = plain ? [[NSString alloc] initWithData:plain encoding:NSUTF8StringEncoding] : nil;
+        token = YXAccTrim(token);
+        if (token.length == 0) {
+            [self finishLogin:NO message:@"云端账号登录凭证解密失败，请联系开发者" completion:completion];
+            return;
+        }
+        NSString *role = YXAccTrim(user[@"role"]);
+        if (role.length == 0) role = @"user";
+        NSString *displayName = YXAccTrim(user[@"display_name"]);
+        if (displayName.length == 0) displayName = username;
+
+        NSString *sessionID = [[NSUUID UUID] UUIDString];
+        NSString *deviceID = self.deviceID ?: @"";
+        NSDictionary *sessionInfo = @{
+            @"device_id": deviceID,
+            @"device_name": @"iPhone",
+            @"session_id": sessionID,
+            @"login_at": YXAccISODateString(),
+        };
+        __weak typeof(self) weakSelf = self;
+        [self modifySessionsWithToken:token attempt:0 mutate:^BOOL(NSMutableDictionary *sessions) {
+            sessions[username] = sessionInfo;
+            return YES;
+        } completion:^(BOOL success, NSString * _Nullable message) {
+            YXUserAccountManager *strongSelf = weakSelf;
+            if (!strongSelf) return;
+            if (!success) {
+                [strongSelf finishLogin:NO message:message ?: @"云端账号校验失败，请稍后重试" completion:completion];
+                return;
+            }
+            dispatch_async(dispatch_get_main_queue(), ^{
+                strongSelf.username = username;
+                strongSelf.displayName = displayName;
+                strongSelf.role = role;
+                strongSelf.token = token;
+                strongSelf.sessionID = sessionID;
+                [strongSelf saveLocalSession];
+                [[NSNotificationCenter defaultCenter] postNotificationName:YXUserAccountDidChangeNotification object:strongSelf];
+                [strongSelf startSessionMonitoring];
+                completion(YES, nil);
+            });
+        }];
+    }];
+}
+
+- (void)logoutWithCompletion:(nullable void (^)(BOOL success, NSString * _Nullable message))completion {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        NSString *oldUsername = self.username;
+        NSString *oldSessionID = self.sessionID;
+        NSString *oldToken = self.token;
+        [self clearLocalSessionWithoutRemote];
+        if (completion) completion(YES, nil);
+        if (oldUsername.length == 0 || oldSessionID.length == 0 || oldToken.length == 0) return;
+        // 尽力清理云端会话；即使失败也不影响本机已退出（其他设备登录会直接覆盖旧会话）
+        [self modifySessionsWithToken:oldToken attempt:0 mutate:^BOOL(NSMutableDictionary *sessions) {
+            id current = sessions[oldUsername];
+            if ([current isKindOfClass:[NSDictionary class]] &&
+                [((NSDictionary *)current)[@"session_id"] isEqual:oldSessionID]) {
+                [sessions removeObjectForKey:oldUsername];
+                return YES;
+            }
+            return NO;
+        } completion:^(BOOL success, NSString * _Nullable message) {
+            (void)success;
+            (void)message;
+        }];
+    });
+}
+
+#pragma mark - 单设备会话检查
+
+- (void)startSessionMonitoring {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (!self.isLoggedIn) {
+            [self stopPollTimer];
+            return;
+        }
+        [self stopPollTimer];
+        self.pollTimer = [NSTimer scheduledTimerWithTimeInterval:kYXAccPollInterval
+                                                          target:self
+                                                        selector:@selector(onPollTimer:)
+                                                        userInfo:nil
+                                                         repeats:YES];
+        self.pollTimer.tolerance = 2.0;
+        [self checkSessionNow];
+    });
+}
+
+- (void)stopPollTimer {
+    [self.pollTimer invalidate];
+    self.pollTimer = nil;
+}
+
+- (void)onPollTimer:(NSTimer *)timer {
+    [self checkSessionNow];
+}
+
+- (void)checkSessionNow {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (!self.isLoggedIn || self.checkingSession) return;
+        self.checkingSession = YES;
+        NSString *username = self.username;
+        NSString *sessionID = self.sessionID;
+        NSString *token = self.token;
+        [self fetchSessionsDocumentWithToken:token completion:^(NSMutableDictionary * _Nullable doc, NSString * _Nullable sha, NSString * _Nullable errorMessage) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                self.checkingSession = NO;
+                if (!doc) return;   // 网络或临时错误不误判下线
+                if (![self.username isEqualToString:username] || ![self.sessionID isEqualToString:sessionID]) return;
+                id sessionsObj = doc[@"sessions"];
+                if (![sessionsObj isKindOfClass:[NSDictionary class]]) return;
+                id info = ((NSDictionary *)sessionsObj)[username];
+                NSString *remoteSessionID = nil;
+                if ([info isKindOfClass:[NSDictionary class]]) {
+                    id value = ((NSDictionary *)info)[@"session_id"];
+                    if ([value isKindOfClass:[NSString class]]) remoteSessionID = (NSString *)value;
+                }
+                if (remoteSessionID.length > 0 && ![remoteSessionID isEqualToString:sessionID]) {
+                    [self handleKickedForUsername:username];
+                }
+            });
+        }];
+    });
+}
+
+- (void)handleKickedForUsername:(NSString *)username {
+    if (![self.username isEqualToString:username]) return;
+    [self clearLocalSessionWithoutRemote];
+    self.pendingKickUsername = username;
+    [self showPendingKickAlertIfPossible];
+}
+
+- (void)showPendingKickAlertIfPossible {
+    if (self.pendingKickUsername.length == 0 || self.kickedAlertShowing) return;
+    if ([UIApplication sharedApplication].applicationState != UIApplicationStateActive) return;
+    UIViewController *top = YXTopViewController();
+    if (!top) return;
+    if ([top isKindOfClass:[UIAlertController class]]) top = top.presentingViewController ?: top;
+    if (!top) return;
+    NSString *kickedUsername = self.pendingKickUsername;
+    self.pendingKickUsername = nil;
+    self.kickedAlertShowing = YES;
+    NSString *message = [NSString stringWithFormat:@"你的账号「%@」已在另一台设备登录，当前设备已自动退出登录。", kickedUsername];
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"账号已下线"
+                                                                   message:message
+                                                            preferredStyle:UIAlertControllerStyleAlert];
+    __weak typeof(self) weakSelf = self;
+    [alert addAction:[UIAlertAction actionWithTitle:@"知道了" style:UIAlertActionStyleDefault handler:^(UIAlertAction * _Nonnull action) {
+        weakSelf.kickedAlertShowing = NO;
+    }]];
+    [top presentViewController:alert animated:YES completion:nil];
+}
+
+- (void)onAppDidBecomeActive:(NSNotification *)notification {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (self.pendingKickUsername.length > 0) {
+            [self showPendingKickAlertIfPossible];
+            return;
+        }
+        if (self.isLoggedIn) [self startSessionMonitoring];
+    });
+}
+
+- (void)onAppDidEnterBackground:(NSNotification *)notification {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [self stopPollTimer];
+    });
+}
+
+@end

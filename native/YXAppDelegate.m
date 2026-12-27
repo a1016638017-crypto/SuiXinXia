@@ -14,6 +14,7 @@
 #import "YXAdManager.h"
 #import "YXAgreementViewController.h"
 #import "YXUpdateChecker.h"
+#import "YXUserAccountManager.h"
 
 @implementation YXAppDelegate
 
@@ -104,6 +105,9 @@
 
     self.window.rootViewController = tab;
     [self.window makeKeyAndVisible];
+
+    // 启动账号会话管理：恢复本地登录状态，并在前台轮询云端会话（同一账号在其他设备登录时自动下线并提示）
+    (void)[YXUserAccountManager shared];
 
     // 大退重进时若仍处于强制更新锁定（旧版本未更新）：立即切到「下载」页并保持底部标签栏锁定
     [[YXUpdateChecker shared] enforcePersistedForceUpdateLockIfNeeded];
