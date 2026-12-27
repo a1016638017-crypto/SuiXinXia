@@ -22,7 +22,7 @@ static NSString *const kYXKeyThreads = @"defaultThreads";
 /// 版本号一律从 Info.plist 读取（CFBundleShortVersionString + CFBundleVersion），改版本只改 Info.plist 即可
 - (NSString *)versionDisplayText {
     NSDictionary *info = [[NSBundle mainBundle] infoDictionary];
-    NSString *shortVersion = [info[@"CFBundleShortVersionString"] isKindOfClass:[NSString class]] ? info[@"CFBundleShortVersionString"] : @"2.9.5";
+    NSString *shortVersion = [info[@"CFBundleShortVersionString"] isKindOfClass:[NSString class]] ? info[@"CFBundleShortVersionString"] : @"2.10.0";
     NSString *buildVersion = [info[@"CFBundleVersion"] isKindOfClass:[NSString class]] ? info[@"CFBundleVersion"] : @"";
     if (buildVersion.length > 0) return [NSString stringWithFormat:@"%@（构建 %@）· 全功能版", shortVersion, buildVersion];
     return [NSString stringWithFormat:@"%@ · 全功能版", shortVersion];
@@ -31,12 +31,21 @@ static NSString *const kYXKeyThreads = @"defaultThreads";
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.title = @"设置";
+    self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeAlways;
+    self.navigationController.navigationBar.prefersLargeTitles = YES;
     self.tableView = [[UITableView alloc] initWithFrame:CGRectZero style:UITableViewStyleInsetGrouped];
+    self.tableView.backgroundColor = [UIColor systemGroupedBackgroundColor];
     self.tableView.keyboardDismissMode = UIScrollViewKeyboardDismissModeOnDrag;
     [self.tableView registerClass:[UITableViewCell class] forCellReuseIdentifier:@"cell"];
 }
 
 #pragma mark - 输入事件
+
+- (void)viewWillAppear:(BOOL)animated {
+    [super viewWillAppear:animated];
+    self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeAlways;
+    self.navigationController.navigationBar.prefersLargeTitles = YES;
+}
 
 - (void)onSaveVideoToPhotosChanged:(UISwitch *)sender {
     BOOL enabled = sender.isOn;
@@ -106,6 +115,12 @@ static NSString *const kYXKeyThreads = @"defaultThreads";
     NSString *ver = [info[@"CFBundleShortVersionString"] isKindOfClass:[NSString class]] ? info[@"CFBundleShortVersionString"] : @"";
     NSString *build = [info[@"CFBundleVersion"] isKindOfClass:[NSString class]] ? info[@"CFBundleVersion"] : @"";
     return [NSString stringWithFormat:@"随心下 v%@（构建 %@）· AGPL-3.0-or-later\n基于「云析 YunX」移植，仅供学习交流，下载内容请 24 小时内删除。", ver, build];
+}
+
+- (UIImage *)symbolImage:(NSString *)name {
+    UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:16 weight:UIImageSymbolWeightMedium];
+    UIImage *img = [UIImage systemImageNamed:name withConfiguration:cfg];
+    return [img imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
@@ -191,17 +206,22 @@ static NSString *const kYXKeyThreads = @"defaultThreads";
     cell.textLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
     cell.selectionStyle = UITableViewCellSelectionStyleNone;
     cell.accessoryType = UITableViewCellAccessoryNone;
+    cell.accessoryView = nil;
+    cell.imageView.tintColor = YXAccentColor();
+    cell.imageView.contentMode = UIViewContentModeScaleAspectFit;
 
     if (indexPath.section == 2) {
         cell.selectionStyle = UITableViewCellSelectionStyleDefault;
         cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
         cell.textLabel.text = indexPath.row == 0 ? @"应用反馈" : @"赞赏";
+        cell.imageView.image = [self symbolImage:(indexPath.row == 0 ? @"bubble.left.and.bubble.right" : @"heart")];
         return cell;
     }
 
     if (indexPath.section == 0) {
         // 保存位置
         cell.textLabel.text = @"保存位置";
+        cell.imageView.image = [self symbolImage:@"folder"];
         UILabel *value = [UILabel new];
         value.text = @"文件 › 我的 iPhone › 随心下";
         value.font = [UIFont preferredFontForTextStyle:UIFontTextStyleSubheadline];
@@ -210,6 +230,7 @@ static NSString *const kYXKeyThreads = @"defaultThreads";
         cell.accessoryView = value;
     } else if (indexPath.row == 0) {
         cell.textLabel.text = @"版本";
+        cell.imageView.image = [self symbolImage:@"info.circle"];
         UILabel *value = [UILabel new];
         value.text = [self versionDisplayText];
         value.font = [UIFont preferredFontForTextStyle:UIFontTextStyleSubheadline];
@@ -218,10 +239,12 @@ static NSString *const kYXKeyThreads = @"defaultThreads";
         cell.accessoryView = value;
     } else if (indexPath.row == 1) {
         cell.textLabel.text = @"检查更新";
+        cell.imageView.image = [self symbolImage:@"arrow.triangle.2.circlepath"];
         cell.selectionStyle = UITableViewCellSelectionStyleDefault;
         cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
     } else {
         cell.textLabel.text = @"开源协议与署名";
+        cell.imageView.image = [self symbolImage:@"doc.text"];
         cell.selectionStyle = UITableViewCellSelectionStyleDefault;
         cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
     }

@@ -6,7 +6,8 @@
 #import "YXUI.h"
 
 UIColor *YXAccentColor(void) {
-    return [UIColor colorWithRed:0.055 green:0.647 blue:0.643 alpha:1.0];   // #0EA5A4
+    // Apple 风格：使用系统蓝作为全应用统一强调色，克制、清晰
+    return [UIColor systemBlueColor];
 }
 
 NSString *YXFormatBytes(long long bytes) {
@@ -67,7 +68,7 @@ void YXShowBusy(UIViewController *vc, BOOL busy, NSString *message) {
     UIView *overlay = [UIView new];
     overlay.tag = 0x93177;
     overlay.translatesAutoresizingMaskIntoConstraints = NO;
-    overlay.backgroundColor = [UIColor colorWithWhite:0 alpha:0.32];
+    overlay.backgroundColor = [UIColor colorWithWhite:0 alpha:0.24];
     [vc.view addSubview:overlay];
     [NSLayoutConstraint activateConstraints:@[
         [overlay.topAnchor constraintEqualToAnchor:vc.view.topAnchor],
@@ -78,8 +79,12 @@ void YXShowBusy(UIViewController *vc, BOOL busy, NSString *message) {
     UIView *box = [UIView new];
     box.translatesAutoresizingMaskIntoConstraints = NO;
     box.backgroundColor = [UIColor secondarySystemGroupedBackgroundColor];
-    box.layer.cornerRadius = 16;
+    box.layer.cornerRadius = 18;
     box.layer.cornerCurve = kCACornerCurveContinuous;
+    box.layer.shadowColor = [UIColor blackColor].CGColor;
+    box.layer.shadowOpacity = 0.12;
+    box.layer.shadowRadius = 18;
+    box.layer.shadowOffset = CGSizeMake(0, 8);
     [overlay addSubview:box];
     UIActivityIndicatorView *spinner = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleLarge];
     spinner.translatesAutoresizingMaskIntoConstraints = NO;
@@ -149,12 +154,12 @@ void YXShowToast(UIViewController * _Nullable vc, NSString * _Nullable text) {
         UIView *box = [UIView new];
         box.translatesAutoresizingMaskIntoConstraints = NO;
         box.tag = 987654;
-        box.backgroundColor = [UIColor colorWithWhite:0.05 alpha:0.9];
-        box.layer.cornerRadius = 18;
+        box.backgroundColor = [UIColor colorWithWhite:0.08 alpha:0.92];
+        box.layer.cornerRadius = 20;
         box.layer.cornerCurve = kCACornerCurveContinuous;
         box.layer.shadowColor = [UIColor blackColor].CGColor;
-        box.layer.shadowOpacity = 0.22;
-        box.layer.shadowRadius = 14;
+        box.layer.shadowOpacity = 0.16;
+        box.layer.shadowRadius = 16;
         box.layer.shadowOffset = CGSizeMake(0, 6);
         box.alpha = 0;
         box.userInteractionEnabled = NO;
@@ -163,7 +168,7 @@ void YXShowToast(UIViewController * _Nullable vc, NSString * _Nullable text) {
         UILabel *toast = [UILabel new];
         toast.translatesAutoresizingMaskIntoConstraints = NO;
         toast.text = text;
-        toast.font = [UIFont systemFontOfSize:14 weight:UIFontWeightSemibold];
+        toast.font = [UIFont systemFontOfSize:14 weight:UIFontWeightMedium];
         toast.textColor = [UIColor whiteColor];
         toast.textAlignment = NSTextAlignmentCenter;
         toast.numberOfLines = 0;

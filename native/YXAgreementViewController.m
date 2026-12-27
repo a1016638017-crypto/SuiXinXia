@@ -29,7 +29,7 @@ static const NSInteger kYXAgreementCurrentVersion = 1;
     UILabel *title = [UILabel new];
     title.translatesAutoresizingMaskIntoConstraints = NO;
     title.text = @"用户协议与免责声明";
-    title.font = [UIFont systemFontOfSize:26 weight:UIFontWeightHeavy];
+    title.font = [UIFont systemFontOfSize:28 weight:UIFontWeightBold];
     title.textColor = [UIColor labelColor];
     [self.view addSubview:title];
 

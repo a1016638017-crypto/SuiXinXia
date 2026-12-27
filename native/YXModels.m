@@ -344,7 +344,7 @@ NSString *YXAccountStorageKey(BOOL isVideo, NSInteger platform) {
 - (UIColor *)tint {
     if (self.kind == YXDetectedKindShare) return YXSharePlatformTint(self.share.platform);
     if (self.kind == YXDetectedKindVideo) return YXVideoPlatformTint(self.videoPlatform);
-    return [UIColor colorWithRed:0.055 green:0.647 blue:0.643 alpha:1.0];
+    return [UIColor systemBlueColor];
 }
 @end
 

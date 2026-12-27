@@ -26,31 +26,73 @@
 
     self.window = [[UIWindow alloc] initWithFrame:[UIScreen mainScreen].bounds];
     self.window.backgroundColor = [UIColor systemBackgroundColor];
+    self.window.tintColor = YXAccentColor();
+
+    // ===== Apple 风格全局外观：原生半透明导航栏 / 标签栏、SF Pro 字重层级、系统蓝强调色 =====
+    UINavigationBarAppearance *navAppearance = [UINavigationBarAppearance new];
+    [navAppearance configureWithDefaultBackground];
+    navAppearance.titleTextAttributes = @{
+        NSFontAttributeName: [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold],
+        NSForegroundColorAttributeName: [UIColor labelColor],
+    };
+    navAppearance.largeTitleTextAttributes = @{
+        NSFontAttributeName: [UIFont systemFontOfSize:34 weight:UIFontWeightBold],
+        NSForegroundColorAttributeName: [UIColor labelColor],
+    };
+    UINavigationBar *appNavBar = [UINavigationBar appearance];
+    appNavBar.standardAppearance = navAppearance;
+    appNavBar.compactAppearance = navAppearance;
+    appNavBar.scrollEdgeAppearance = navAppearance;
+    appNavBar.tintColor = YXAccentColor();
+    appNavBar.prefersLargeTitles = YES;
+
+    UITabBarAppearance *tabAppearance = [UITabBarAppearance new];
+    [tabAppearance configureWithDefaultBackground];
+    UITabBarItemAppearance *stacked = tabAppearance.stackedLayoutAppearance;
+    stacked.normal.iconColor = [UIColor secondaryLabelColor];
+    stacked.normal.titleTextAttributes = @{
+        NSForegroundColorAttributeName: [UIColor secondaryLabelColor],
+        NSFontAttributeName: [UIFont systemFontOfSize:10 weight:UIFontWeightMedium],
+    };
+    stacked.selected.iconColor = YXAccentColor();
+    stacked.selected.titleTextAttributes = @{
+        NSForegroundColorAttributeName: YXAccentColor(),
+        NSFontAttributeName: [UIFont systemFontOfSize:10 weight:UIFontWeightSemibold],
+    };
+    UITabBar *appTabBar = [UITabBar appearance];
+    appTabBar.standardAppearance = tabAppearance;
+    appTabBar.scrollEdgeAppearance = tabAppearance;
+    appTabBar.tintColor = YXAccentColor();
 
     UITabBarController *tab = [[UITabBarController alloc] init];
     tab.tabBar.tintColor = YXAccentColor();
 
     UINavigationController *resolveNav = [[UINavigationController alloc] initWithRootViewController:[YXResolveViewController new]];
+    resolveNav.navigationBar.prefersLargeTitles = YES;
     resolveNav.tabBarItem = [[UITabBarItem alloc] initWithTitle:@"解析"
                                                           image:[UIImage systemImageNamed:@"link"]
                                                             tag:0];
 
     UINavigationController *musicNav = [[UINavigationController alloc] initWithRootViewController:[YXMusicViewController new]];
+    musicNav.navigationBar.prefersLargeTitles = YES;
     musicNav.tabBarItem = [[UITabBarItem alloc] initWithTitle:@"音乐"
                                                         image:[UIImage systemImageNamed:@"music.note.list"]
                                                           tag:1];
 
     UINavigationController *downloadsNav = [[UINavigationController alloc] initWithRootViewController:[YXDownloadsViewController new]];
+    downloadsNav.navigationBar.prefersLargeTitles = YES;
     downloadsNav.tabBarItem = [[UITabBarItem alloc] initWithTitle:@"下载"
                                                             image:[UIImage systemImageNamed:@"arrow.down.circle"]
                                                               tag:2];
 
     UINavigationController *accountsNav = [[UINavigationController alloc] initWithRootViewController:[YXAccountsViewController new]];
+    accountsNav.navigationBar.prefersLargeTitles = YES;
     accountsNav.tabBarItem = [[UITabBarItem alloc] initWithTitle:@"账号"
                                                            image:[UIImage systemImageNamed:@"person.crop.circle"]
                                                              tag:3];
 
     UINavigationController *settingsNav = [[UINavigationController alloc] initWithRootViewController:[YXSettingsViewController new]];
+    settingsNav.navigationBar.prefersLargeTitles = YES;
     settingsNav.tabBarItem = [[UITabBarItem alloc] initWithTitle:@"设置"
                                                            image:[UIImage systemImageNamed:@"gearshape"]
                                                              tag:4];

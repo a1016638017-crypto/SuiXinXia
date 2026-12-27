@@ -19,6 +19,7 @@ static NSString *const kYXLicenseSourceURL = @"https://github.com/CYQawa/YunX";
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.title = @"GNU AGPL-3.0";
+    self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
     self.view.backgroundColor = [UIColor systemBackgroundColor];
 
     UITextView *textView = [[UITextView alloc] init];
@@ -55,6 +56,7 @@ static NSString *const kYXLicenseSourceURL = @"https://github.com/CYQawa/YunX";
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.title = @"开源许可与署名";
+    self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
     self.view.backgroundColor = [UIColor systemBackgroundColor];
 
     UITextView *textView = [[UITextView alloc] init];

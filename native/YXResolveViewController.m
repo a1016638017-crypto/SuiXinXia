@@ -49,13 +49,16 @@ static const NSUInteger kHistoryShow = 8;
     [super viewDidLoad];
     self.view.backgroundColor = [UIColor systemGroupedBackgroundColor];
     self.title = @"解析";
-    self.navigationController.navigationBar.prefersLargeTitles = NO;
+    self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeAlways;
+    self.navigationController.navigationBar.prefersLargeTitles = YES;
     [self buildUI];
     [self reloadHistoryUI];
 }
 
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
+    self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeAlways;
+    self.navigationController.navigationBar.prefersLargeTitles = YES;
 }
 
 #pragma mark - 界面
@@ -78,19 +81,13 @@ static const NSUInteger kHistoryShow = 8;
         [scroll.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
         [scroll.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
         [scroll.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
-        [stack.topAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.topAnchor constant:16],
+        [stack.topAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.topAnchor constant:8],
         [stack.leadingAnchor constraintEqualToAnchor:scroll.frameLayoutGuide.leadingAnchor constant:18],
         [stack.trailingAnchor constraintEqualToAnchor:scroll.frameLayoutGuide.trailingAnchor constant:-18],
         [stack.bottomAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.bottomAnchor constant:-28],
     ]];
 
-    // 标题
-    UILabel *title = [UILabel new];
-    title.text = @"随心下";
-    title.font = [UIFont systemFontOfSize:34 weight:UIFontWeightHeavy];
-    title.textColor = YXAccentColor();
-    [stack addArrangedSubview:title];
-
+    // 顶部说明：使用原生大标题（导航栏「解析」），内容区只保留一行简短说明
     UILabel *subtitle = [UILabel new];
     subtitle.text = @"粘贴链接 · 预览选清晰度 · 多线程下载";
     subtitle.font = [UIFont preferredFontForTextStyle:UIFontTextStyleSubheadline];
@@ -98,12 +95,10 @@ static const NSUInteger kHistoryShow = 8;
     [stack addArrangedSubview:subtitle];
     [stack setCustomSpacing:12 afterView:subtitle];
 
-    [stack setCustomSpacing:18 afterView:subtitle];
-
     // 输入卡片
     UIView *card = [UIView new];
     card.backgroundColor = [UIColor secondarySystemGroupedBackgroundColor];
-    card.layer.cornerRadius = 18;
+    card.layer.cornerRadius = 20;
     card.layer.cornerCurve = kCACornerCurveContinuous;
     [stack addArrangedSubview:card];
 
@@ -116,7 +111,7 @@ static const NSUInteger kHistoryShow = 8;
     self.inputView.autocapitalizationType = UITextAutocapitalizationTypeNone;
     self.inputView.autocorrectionType = UITextAutocorrectionTypeNo;
     self.inputView.keyboardType = UIKeyboardTypeDefault;
-    self.inputView.textContainerInset = UIEdgeInsetsMake(12, 10, 12, 10);
+    self.inputView.textContainerInset = UIEdgeInsetsMake(14, 12, 14, 12);
     [card addSubview:self.inputView];
 
     self.placeholderLabel = [UILabel new];
@@ -139,7 +134,7 @@ static const NSUInteger kHistoryShow = 8;
     // 提取码
     self.pwdContainer = [UIView new];
     self.pwdContainer.backgroundColor = [UIColor secondarySystemGroupedBackgroundColor];
-    self.pwdContainer.layer.cornerRadius = 14;
+    self.pwdContainer.layer.cornerRadius = 12;
     self.pwdContainer.layer.cornerCurve = kCACornerCurveContinuous;
     self.pwdContainer.hidden = YES;
     [stack addArrangedSubview:self.pwdContainer];
@@ -163,11 +158,11 @@ static const NSUInteger kHistoryShow = 8;
         [self.inputView.topAnchor constraintEqualToAnchor:card.topAnchor constant:4],
         [self.inputView.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:4],
         [self.inputView.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-4],
-        [self.inputView.heightAnchor constraintEqualToConstant:112],
-        [self.inputView.bottomAnchor constraintEqualToAnchor:card.bottomAnchor constant:-4],
-        [self.placeholderLabel.topAnchor constraintEqualToAnchor:card.topAnchor constant:16],
-        [self.placeholderLabel.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:19],
-        [self.placeholderLabel.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-19],
+        [self.inputView.heightAnchor constraintEqualToConstant:120],
+        [self.inputView.bottomAnchor constraintEqualToAnchor:card.bottomAnchor constant:-2],
+        [self.placeholderLabel.topAnchor constraintEqualToAnchor:card.topAnchor constant:17],
+        [self.placeholderLabel.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:17],
+        [self.placeholderLabel.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-17],
 
         [keyIcon.leadingAnchor constraintEqualToAnchor:self.pwdContainer.leadingAnchor constant:14],
         [keyIcon.centerYAnchor constraintEqualToAnchor:self.pwdContainer.centerYAnchor],
@@ -182,13 +177,14 @@ static const NSUInteger kHistoryShow = 8;
     // 粘贴 / 清空
     UIStackView *toolRow = [UIStackView new];
     toolRow.axis = UILayoutConstraintAxisHorizontal;
-    toolRow.spacing = 10;
+    toolRow.spacing = 8;
 
     self.pasteButton = [self smallButtonWithTitle:@"从剪贴板粘贴" action:@selector(onPaste)];
     self.clearButton = [self smallButtonWithTitle:@"清空" action:@selector(onClear)];
     [toolRow addArrangedSubview:self.pasteButton];
     [toolRow addArrangedSubview:self.clearButton];
     UIView *spacer = [UIView new];
+    [spacer setContentHuggingPriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
     [toolRow addArrangedSubview:spacer];
     [stack addArrangedSubview:toolRow];
 
@@ -210,7 +206,7 @@ static const NSUInteger kHistoryShow = 8;
     [self.directButton setTitle:@"直链下载（探测文件名 / 大小）" forState:UIControlStateNormal];
     [self.directButton setTitleColor:YXAccentColor() forState:UIControlStateNormal];
     self.directButton.titleLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightMedium];
-    self.directButton.backgroundColor = [UIColor secondarySystemGroupedBackgroundColor];
+    self.directButton.backgroundColor = [UIColor tertiarySystemFillColor];
     self.directButton.layer.cornerRadius = 14;
     self.directButton.layer.cornerCurve = kCACornerCurveContinuous;
     [self.directButton.heightAnchor constraintEqualToConstant:46].active = YES;
@@ -236,7 +232,7 @@ static const NSUInteger kHistoryShow = 8;
     // 最近解析
     self.historySection = [UIStackView new];
     self.historySection.axis = UILayoutConstraintAxisVertical;
-    self.historySection.spacing = 10;
+    self.historySection.spacing = 8;
     self.historySection.hidden = YES;
     [stack addArrangedSubview:self.historySection];
 
@@ -245,14 +241,15 @@ static const NSUInteger kHistoryShow = 8;
     histHeader.alignment = UIStackViewAlignmentCenter;
     UILabel *histTitle = [UILabel new];
     histTitle.text = @"最近解析";
-    histTitle.font = [UIFont preferredFontForTextStyle:UIFontTextStyleHeadline];
+    histTitle.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
+    histTitle.textColor = [UIColor secondaryLabelColor];
     [histHeader addArrangedSubview:histTitle];
     UIView *histSpacer = [UIView new];
     [histSpacer setContentHuggingPriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
     [histHeader addArrangedSubview:histSpacer];
     UIButton *clearHistory = [UIButton buttonWithType:UIButtonTypeSystem];
     [clearHistory setTitle:@"清空" forState:UIControlStateNormal];
-    [clearHistory setTitleColor:[UIColor secondaryLabelColor] forState:UIControlStateNormal];
+    [clearHistory setTitleColor:YXAccentColor() forState:UIControlStateNormal];
     clearHistory.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightMedium];
     [clearHistory addTarget:self action:@selector(onClearHistory) forControlEvents:UIControlEventTouchUpInside];
     [histHeader addArrangedSubview:clearHistory];
@@ -260,7 +257,7 @@ static const NSUInteger kHistoryShow = 8;
 
     UIView *histCard = [UIView new];
     histCard.backgroundColor = [UIColor secondarySystemGroupedBackgroundColor];
-    histCard.layer.cornerRadius = 18;
+    histCard.layer.cornerRadius = 16;
     histCard.layer.cornerCurve = kCACornerCurveContinuous;
     [self.historySection addArrangedSubview:histCard];
 
@@ -276,18 +273,75 @@ static const NSUInteger kHistoryShow = 8;
         [self.historyList.bottomAnchor constraintEqualToAnchor:histCard.bottomAnchor constant:-4],
     ]];
 
-    // 说明
+    // 支持范围：用轻量分组卡片 + SF Symbols 分行，替代原大段密排文字
     UILabel *hintTitle = [UILabel new];
     hintTitle.text = @"支持范围";
-    hintTitle.font = [UIFont preferredFontForTextStyle:UIFontTextStyleHeadline];
+    hintTitle.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
+    hintTitle.textColor = [UIColor secondaryLabelColor];
     [stack addArrangedSubview:hintTitle];
+    [stack setCustomSpacing:8 afterView:hintTitle];
 
-    UILabel *hint = [UILabel new];
-    hint.numberOfLines = 0;
-    hint.font = [UIFont preferredFontForTextStyle:UIFontTextStyleFootnote];
-    hint.textColor = [UIColor secondaryLabelColor];
-    hint.text = @"· 音乐：网易云 / QQ音乐 / 酷我 分享链接直接粘贴解析（单曲 / 歌单 / 专辑）；也可切到底部「音乐」页按歌名搜索（网易云 / QQ / 酷狗 / 酷我 / 咪咕）、在线播放与下载\n· 网盘：夸克 / UC / 123云盘 / 百度 / 115 / 光鸭 / 139 / 迅雷 / 蓝奏云 —— 打开分享后浏览目录、多选批量下载\n· 视频：抖音 / 快手 / 微博 / AcFun / B站 / 小红书 / Pixiv —— 解析后按清晰度点击即下载（B站登录后支持 DASH 高清分轨，自动合轨）\n· 任意文件直链：点「直链下载」，探测文件名 / 大小 / 是否支持分片后直接下载\n· 需要登录才能拿到完整内容的平台，到「账号」页登录（Cookie 只存本机钥匙串）\n· 默认线程数在「设置 › 下载 › 默认线程数」里统一设置（1 / 4 / 8 / 16 / 32），所有下载都按它执行";
-    [stack addArrangedSubview:hint];
+    UIView *hintCard = [UIView new];
+    hintCard.backgroundColor = [UIColor secondarySystemGroupedBackgroundColor];
+    hintCard.layer.cornerRadius = 16;
+    hintCard.layer.cornerCurve = kCACornerCurveContinuous;
+    [stack addArrangedSubview:hintCard];
+
+    UIStackView *infoStack = [UIStackView new];
+    infoStack.translatesAutoresizingMaskIntoConstraints = NO;
+    infoStack.axis = UILayoutConstraintAxisVertical;
+    infoStack.spacing = 14;
+    [hintCard addSubview:infoStack];
+    [NSLayoutConstraint activateConstraints:@[
+        [infoStack.topAnchor constraintEqualToAnchor:hintCard.topAnchor constant:16],
+        [infoStack.leadingAnchor constraintEqualToAnchor:hintCard.leadingAnchor constant:16],
+        [infoStack.trailingAnchor constraintEqualToAnchor:hintCard.trailingAnchor constant:-16],
+        [infoStack.bottomAnchor constraintEqualToAnchor:hintCard.bottomAnchor constant:-16],
+    ]];
+
+    NSArray<NSDictionary *> *infos = @[
+        @{@"icon": @"music.note", @"title": @"音乐", @"desc": @"网易云、QQ 音乐、酷我分享链接可直接解析；也可在「音乐」页搜索播放与下载。"},
+        @{@"icon": @"folder", @"title": @"网盘", @"desc": @"支持夸克、UC、123、百度、115、139、迅雷等网盘，浏览目录后多选下载。"},
+        @{@"icon": @"play.rectangle", @"title": @"视频", @"desc": @"抖音、快手、微博、B站、小红书等平台，解析后按清晰度点击即下载。"},
+        @{@"icon": @"link", @"title": @"直链", @"desc": @"任意文件链接，自动探测文件名、大小与分片支持后按默认线程数下载。"},
+        @{@"icon": @"person.crop.circle", @"title": @"账号", @"desc": @"需要登录的平台在「账号」页登录，Cookie 只保存在本机钥匙串。"},
+        @{@"icon": @"gearshape", @"title": @"线程", @"desc": @"在「设置 › 下载 › 默认线程数」统一调整，所有下载都严格按你的设置执行。"},
+    ];
+    for (NSDictionary *info in infos) {
+        UIImageView *icon = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:info[@"icon"]]];
+        icon.translatesAutoresizingMaskIntoConstraints = NO;
+        icon.tintColor = YXAccentColor();
+        icon.contentMode = UIViewContentModeCenter;
+        [icon.widthAnchor constraintEqualToConstant:22].active = YES;
+        [icon.heightAnchor constraintEqualToConstant:22].active = YES;
+        UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:16 weight:UIImageSymbolWeightMedium];
+        icon.preferredSymbolConfiguration = cfg;
+
+        UILabel *t = [UILabel new];
+        t.text = info[@"title"];
+        t.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
+        t.textColor = [UIColor labelColor];
+
+        UILabel *d = [UILabel new];
+        d.text = info[@"desc"];
+        d.numberOfLines = 0;
+        d.font = [UIFont systemFontOfSize:13 weight:UIFontWeightRegular];
+        d.textColor = [UIColor secondaryLabelColor];
+
+        UIStackView *textStack = [UIStackView new];
+        textStack.axis = UILayoutConstraintAxisVertical;
+        textStack.spacing = 2;
+        [textStack addArrangedSubview:t];
+        [textStack addArrangedSubview:d];
+
+        UIStackView *row = [UIStackView new];
+        row.axis = UILayoutConstraintAxisHorizontal;
+        row.alignment = UIStackViewAlignmentTop;
+        row.spacing = 12;
+        [row addArrangedSubview:icon];
+        [row addArrangedSubview:textStack];
+        [infoStack addArrangedSubview:row];
+    }
 }
 
 - (UIButton *)smallButtonWithTitle:(NSString *)title action:(SEL)action {
@@ -295,9 +349,11 @@ static const NSUInteger kHistoryShow = 8;
     [button setTitle:title forState:UIControlStateNormal];
     [button setTitleColor:YXAccentColor() forState:UIControlStateNormal];
     button.titleLabel.font = [UIFont systemFontOfSize:14 weight:UIFontWeightMedium];
-    button.backgroundColor = [YXAccentColor() colorWithAlphaComponent:0.12];
-    button.contentEdgeInsets = UIEdgeInsetsMake(8, 14, 8, 14);
-    button.layer.cornerRadius = 16;
+    button.backgroundColor = [UIColor tertiarySystemFillColor];
+    button.contentEdgeInsets = UIEdgeInsetsMake(0, 14, 0, 14);
+    button.layer.cornerRadius = 10;
+    button.layer.cornerCurve = kCACornerCurveContinuous;
+    [button.heightAnchor constraintEqualToConstant:36].active = YES;
     [button addTarget:self action:action forControlEvents:UIControlEventTouchUpInside];
     return button;
 }
@@ -606,7 +662,7 @@ static const NSUInteger kHistoryShow = 8;
         NSString *title = YXStringify(entry[@"title"], @"");
         NSString *platform = YXStringify(entry[@"platform"], @"");
         titleLabel.text = title.length ? title : platform;
-        titleLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightMedium];
+        titleLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightMedium];
         titleLabel.numberOfLines = 1;
         [row addSubview:titleLabel];
 
@@ -614,7 +670,7 @@ static const NSUInteger kHistoryShow = 8;
         subLabel.translatesAutoresizingMaskIntoConstraints = NO;
         double ts = [entry[@"date"] doubleValue];
         subLabel.text = [NSString stringWithFormat:@"%@ · %@", platform, [self relativeTime:ts]];
-        subLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleCaption1];
+        subLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightRegular];
         subLabel.textColor = [UIColor secondaryLabelColor];
         [row addSubview:subLabel];
 

@@ -11,6 +11,154 @@
 #import "YXModels.h"
 #import "YXUI.h"
 
+@interface YXAccountCell : UITableViewCell
+@property (nonatomic, strong) UIView *iconBox;
+@property (nonatomic, strong) UILabel *iconLabel;
+@property (nonatomic, strong) UIView *statusDot;
+@property (nonatomic, strong) UILabel *titleLabel;
+@property (nonatomic, strong) UILabel *detailLabel;
+@property (nonatomic, strong) UIButton *actionButton;
+@property (nonatomic, strong) UIImageView *checkView;
+- (void)configureWithName:(NSString *)name
+                  benefit:(NSString *)benefit
+                available:(BOOL)available
+                 loggedIn:(BOOL)loggedIn
+                 nickname:(NSString *)nickname
+                 canLogin:(BOOL)canLogin
+                     tint:(UIColor *)tint;
+@end
+
+@implementation YXAccountCell
+
+- (instancetype)initWithStyle:(UITableViewCellStyle)style reuseIdentifier:(NSString *)reuseIdentifier {
+    self = [super initWithStyle:style reuseIdentifier:reuseIdentifier];
+    if (self) {
+        self.selectionStyle = UITableViewCellSelectionStyleNone;
+        self.backgroundColor = [UIColor secondarySystemGroupedBackgroundColor];
+
+        self.iconBox = [UIView new];
+        self.iconBox.translatesAutoresizingMaskIntoConstraints = NO;
+        self.iconBox.layer.cornerRadius = 10;
+        self.iconBox.layer.cornerCurve = kCACornerCurveContinuous;
+        [self.contentView addSubview:self.iconBox];
+
+        self.iconLabel = [UILabel new];
+        self.iconLabel.translatesAutoresizingMaskIntoConstraints = NO;
+        self.iconLabel.font = [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold];
+        self.iconLabel.textAlignment = NSTextAlignmentCenter;
+        [self.iconBox addSubview:self.iconLabel];
+
+        self.statusDot = [UIView new];
+        self.statusDot.translatesAutoresizingMaskIntoConstraints = NO;
+        self.statusDot.backgroundColor = [UIColor systemGreenColor];
+        self.statusDot.layer.cornerRadius = 5;
+        self.statusDot.layer.borderWidth = 2;
+        self.statusDot.layer.borderColor = [UIColor secondarySystemGroupedBackgroundColor].CGColor;
+        [self.contentView addSubview:self.statusDot];
+
+        self.titleLabel = [UILabel new];
+        self.titleLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightSemibold];
+        self.titleLabel.textColor = [UIColor labelColor];
+        self.titleLabel.numberOfLines = 1;
+
+        self.detailLabel = [UILabel new];
+        self.detailLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightRegular];
+        self.detailLabel.textColor = [UIColor secondaryLabelColor];
+        self.detailLabel.numberOfLines = 3;
+
+        UIStackView *textStack = [UIStackView new];
+        textStack.translatesAutoresizingMaskIntoConstraints = NO;
+        textStack.axis = UILayoutConstraintAxisVertical;
+        textStack.spacing = 3;
+        [textStack addArrangedSubview:self.titleLabel];
+        [textStack addArrangedSubview:self.detailLabel];
+
+        self.actionButton = [UIButton buttonWithType:UIButtonTypeSystem];
+        self.actionButton.translatesAutoresizingMaskIntoConstraints = NO;
+        self.actionButton.titleLabel.font = [UIFont systemFontOfSize:14 weight:UIFontWeightSemibold];
+        self.actionButton.contentEdgeInsets = UIEdgeInsetsMake(0, 14, 0, 14);
+        self.actionButton.layer.cornerRadius = 17;
+        self.actionButton.layer.cornerCurve = kCACornerCurveContinuous;
+        [self.actionButton setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+        [self.actionButton setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+
+        self.checkView = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"checkmark.circle.fill"]];
+        self.checkView.translatesAutoresizingMaskIntoConstraints = NO;
+        self.checkView.tintColor = [UIColor systemGreenColor];
+        self.checkView.contentMode = UIViewContentModeScaleAspectFit;
+        [self.checkView.widthAnchor constraintEqualToConstant:22].active = YES;
+        [self.checkView.heightAnchor constraintEqualToConstant:22].active = YES;
+
+        UIStackView *row = [UIStackView new];
+        row.translatesAutoresizingMaskIntoConstraints = NO;
+        row.axis = UILayoutConstraintAxisHorizontal;
+        row.alignment = UIStackViewAlignmentCenter;
+        row.spacing = 12;
+        [row addArrangedSubview:self.iconBox];
+        [row addArrangedSubview:textStack];
+        [row addArrangedSubview:self.actionButton];
+        [row addArrangedSubview:self.checkView];
+        [self.contentView addSubview:row];
+        [textStack setContentHuggingPriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
+
+        [NSLayoutConstraint activateConstraints:@[
+            [self.iconBox.widthAnchor constraintEqualToConstant:40],
+            [self.iconBox.heightAnchor constraintEqualToConstant:40],
+            [self.iconLabel.centerXAnchor constraintEqualToAnchor:self.iconBox.centerXAnchor],
+            [self.iconLabel.centerYAnchor constraintEqualToAnchor:self.iconBox.centerYAnchor],
+            [self.statusDot.widthAnchor constraintEqualToConstant:10],
+            [self.statusDot.heightAnchor constraintEqualToConstant:10],
+            [self.statusDot.trailingAnchor constraintEqualToAnchor:self.iconBox.trailingAnchor constant:2],
+            [self.statusDot.bottomAnchor constraintEqualToAnchor:self.iconBox.bottomAnchor constant:2],
+
+            [row.topAnchor constraintEqualToAnchor:self.contentView.topAnchor constant:12],
+            [row.bottomAnchor constraintEqualToAnchor:self.contentView.bottomAnchor constant:-12],
+            [row.leadingAnchor constraintEqualToAnchor:self.contentView.leadingAnchor constant:16],
+            [row.trailingAnchor constraintEqualToAnchor:self.contentView.trailingAnchor constant:-16],
+            [self.actionButton.heightAnchor constraintEqualToConstant:34],
+            [self.actionButton.widthAnchor constraintGreaterThanOrEqualToConstant:64],
+        ]];
+    }
+    return self;
+}
+
+- (void)configureWithName:(NSString *)name
+                  benefit:(NSString *)benefit
+                available:(BOOL)available
+                 loggedIn:(BOOL)loggedIn
+                 nickname:(NSString *)nickname
+                 canLogin:(BOOL)canLogin
+                     tint:(UIColor *)tint {
+    UIColor *brand = tint ?: YXAccentColor();
+    self.iconBox.backgroundColor = available ? [brand colorWithAlphaComponent:0.14] : [UIColor tertiarySystemFillColor];
+    self.iconLabel.text = name.length ? [name substringToIndex:1] : @"?";
+    self.iconLabel.textColor = available ? brand : [UIColor secondaryLabelColor];
+    self.titleLabel.text = name;
+    self.titleLabel.textColor = available ? [UIColor labelColor] : [UIColor secondaryLabelColor];
+
+    if (!available) {
+        self.detailLabel.text = benefit.length ? benefit : @"即将支持";
+    } else if (loggedIn) {
+        NSString *who = nickname.length ? nickname : @"已登录";
+        self.detailLabel.text = benefit.length ? [NSString stringWithFormat:@"已登录：%@\n%@", who, benefit] : [NSString stringWithFormat:@"已登录：%@", who];
+    } else {
+        self.detailLabel.text = benefit;
+    }
+    self.statusDot.hidden = !loggedIn;
+
+    BOOL showButton = available && canLogin;
+    self.actionButton.hidden = !showButton;
+    self.checkView.hidden = !(available && !canLogin);
+    if (showButton) {
+        [self.actionButton setTitle:(loggedIn ? @"退出" : @"登录") forState:UIControlStateNormal];
+        UIColor *tone = loggedIn ? [UIColor systemRedColor] : YXAccentColor();
+        [self.actionButton setTitleColor:tone forState:UIControlStateNormal];
+        self.actionButton.backgroundColor = [tone colorWithAlphaComponent:0.12];
+    }
+}
+
+@end
+
 @implementation YXAccountsViewController {
     NSArray<NSDictionary *> *_driveEntries;
     NSArray<NSDictionary *> *_videoEntries;
@@ -21,15 +169,20 @@
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.title = @"账号";
+    self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeAlways;
+    self.navigationController.navigationBar.prefersLargeTitles = YES;
     self.tableView = [[UITableView alloc] initWithFrame:CGRectZero style:UITableViewStyleInsetGrouped];
+    self.tableView.backgroundColor = [UIColor systemGroupedBackgroundColor];
     self.tableView.rowHeight = UITableViewAutomaticDimension;
     self.tableView.estimatedRowHeight = 78;
-    [self.tableView registerClass:[UITableViewCell class] forCellReuseIdentifier:@"account"];
+    [self.tableView registerClass:[YXAccountCell class] forCellReuseIdentifier:@"account"];
     [self rebuildEntries];
 }
 
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
+    self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeAlways;
+    self.navigationController.navigationBar.prefersLargeTitles = YES;
     [self rebuildEntries];
     [self.tableView reloadData];
 }
@@ -145,69 +298,31 @@
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
-    if (section == 0) return @"登录信息仅保存在本机钥匙串中，不会上传到任何服务器。未登录也能解析各平台的公开分享，登录后可拿到更高清晰度 / 更多配额。";
-    if (section == 2) return @"登录网易云音乐 / QQ 音乐会员账号后，搜索里的 VIP 歌曲会优先用你的账号权限解析播放和下载；Cookie 只存本机钥匙串，不会上传。未登录时 VIP 歌曲仍会自动换源到酷我。酷狗、咪咕因官方要求客户端签名，网页 Cookie 无法解锁会员曲目，暂不支持。";
+    if (section == 0) return @"登录信息只保存在本机钥匙串，不会上传。未登录也能解析公开分享，登录后可获得更高清晰度与更多配额。";
+    if (section == 2) return @"登录网易云或 QQ 音乐会员账号后，VIP 歌曲优先用你的账号权限播放与下载；Cookie 只存本机钥匙串。未登录时仍会自动换源。";
     return nil;
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
-    UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"account" forIndexPath:indexPath];
+    YXAccountCell *cell = [tableView dequeueReusableCellWithIdentifier:@"account" forIndexPath:indexPath];
     NSDictionary *entry = [self entryAtIndexPath:indexPath];
     if (!entry) return cell;
     BOOL available = [entry[@"available"] boolValue];
     BOOL canLogin = [entry[@"canLogin"] boolValue];
-    NSString *name = entry[@"name"];
-    NSString *benefit = entry[@"benefit"];
-    NSInteger flatIndex = (NSInteger)indexPath.section * 1000 + indexPath.row;
-
     NSString *storedNickname = available ? [self storedNicknameForEntry:entry] : nil;
     BOOL loggedIn = available && [self isLoggedInEntry:entry];
+    [cell configureWithName:(entry[@"name"] ?: @"")
+                    benefit:(entry[@"benefit"] ?: @"")
+                  available:available
+                   loggedIn:loggedIn
+                   nickname:storedNickname
+                   canLogin:canLogin
+                       tint:(entry[@"tint"] ?: YXAccentColor())];
 
-    NSString *tag = nil;
-    UIColor *tagColor = nil;
-    if (!available) { tag = @"即将支持"; tagColor = [UIColor systemOrangeColor]; }
-    else if (loggedIn) { tag = storedNickname.length ? storedNickname : @"已登录"; tagColor = [UIColor systemGreenColor]; }
-
-    NSMutableAttributedString *title = [[NSMutableAttributedString alloc] initWithString:name attributes:@{
-        NSFontAttributeName: [UIFont systemFontOfSize:16 weight:UIFontWeightSemibold],
-        NSForegroundColorAttributeName: [UIColor labelColor],
-    }];
-    if (tag.length) {
-        [title appendAttributedString:[[NSAttributedString alloc] initWithString:[@"  ·  " stringByAppendingString:tag] attributes:@{
-            NSFontAttributeName: [UIFont systemFontOfSize:13 weight:UIFontWeightMedium],
-            NSForegroundColorAttributeName: tagColor,
-        }]];
-    }
-    cell.textLabel.attributedText = title;
-    cell.textLabel.numberOfLines = 2;
-    cell.textLabel.textColor = available ? [UIColor labelColor] : [UIColor secondaryLabelColor];
-    cell.detailTextLabel.text = benefit;
-    cell.detailTextLabel.numberOfLines = 3;
-    cell.detailTextLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleCaption1];
-    cell.detailTextLabel.textColor = [UIColor secondaryLabelColor];
-    cell.selectionStyle = UITableViewCellSelectionStyleNone;
-
-    if (available && canLogin) {
-        UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
-        [button setTitle:(loggedIn ? @"退出" : @"登录") forState:UIControlStateNormal];
-        UIColor *tint = loggedIn ? [UIColor systemRedColor] : (entry[@"tint"] ?: YXAccentColor());
-        [button setTitleColor:tint forState:UIControlStateNormal];
-        button.titleLabel.font = [UIFont systemFontOfSize:14 weight:UIFontWeightMedium];
-        button.backgroundColor = [tint colorWithAlphaComponent:0.12];
-        button.contentEdgeInsets = UIEdgeInsetsMake(8, 16, 8, 16);
-        button.layer.cornerRadius = 16;
-        button.tag = flatIndex;
-        [button addTarget:self action:(loggedIn ? @selector(onLogout:) : @selector(onLogin:)) forControlEvents:UIControlEventTouchUpInside];
-        [button sizeToFit];
-        cell.accessoryView = button;
-    } else if (available) {
-        UIImageView *check = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"checkmark.circle.fill"]];
-        check.tintColor = [UIColor systemGreenColor];
-        [check sizeToFit];
-        cell.accessoryView = check;
-    } else {
-        cell.accessoryView = nil;
-    }
+    NSInteger flatIndex = (NSInteger)indexPath.section * 1000 + indexPath.row;
+    cell.actionButton.tag = flatIndex;
+    [cell.actionButton removeTarget:nil action:NULL forControlEvents:UIControlEventAllEvents];
+    [cell.actionButton addTarget:self action:(loggedIn ? @selector(onLogout:) : @selector(onLogin:)) forControlEvents:UIControlEventTouchUpInside];
     return cell;
 }
 

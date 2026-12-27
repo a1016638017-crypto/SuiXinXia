@@ -43,7 +43,8 @@ static inline UIColor *YXMusicSourceColor(NSString *source) {
         self.backgroundColor = [UIColor secondarySystemGroupedBackgroundColor];
         self.layer.cornerRadius = 17;
         self.layer.cornerCurve = kCACornerCurveContinuous;
-        self.layer.borderWidth = 1;
+        self.layer.borderWidth = 0.5;
+        self.layer.borderColor = [[UIColor separatorColor] colorWithAlphaComponent:0.55].CGColor;
 
         self.dotView = [UIView new];
         self.dotView.translatesAutoresizingMaskIntoConstraints = NO;
@@ -94,13 +95,13 @@ static inline UIColor *YXMusicSourceColor(NSString *source) {
 
 - (void)updateChipStyle {
     if (self.selected) {
-        self.backgroundColor = self.brandColor;
-        self.layer.borderColor = self.brandColor.CGColor;
+        self.backgroundColor = YXAccentColor();
+        self.layer.borderColor = YXAccentColor().CGColor;
         self.nameLabel.textColor = [UIColor whiteColor];
-        self.dotView.backgroundColor = [UIColor colorWithWhite:1 alpha:0.92];
+        self.dotView.backgroundColor = [UIColor colorWithWhite:1 alpha:0.95];
     } else {
         self.backgroundColor = [UIColor secondarySystemGroupedBackgroundColor];
-        self.layer.borderColor = [UIColor separatorColor].CGColor;
+        self.layer.borderColor = [[UIColor separatorColor] colorWithAlphaComponent:0.55].CGColor;
         self.nameLabel.textColor = [UIColor labelColor];
         self.dotView.backgroundColor = self.brandColor;
     }
@@ -225,7 +226,8 @@ static inline UIColor *YXMusicSourceColor(NSString *source) {
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.title = @"音乐";
-    self.navigationController.navigationBar.prefersLargeTitles = NO;
+    self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeAlways;
+    self.navigationController.navigationBar.prefersLargeTitles = YES;
     self.view.backgroundColor = [UIColor systemGroupedBackgroundColor];
     self.songs = [NSMutableArray array];
     self.sourceButtons = [NSMutableArray array];
@@ -264,7 +266,8 @@ static inline UIColor *YXMusicSourceColor(NSString *source) {
 
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
-    self.navigationController.navigationBar.prefersLargeTitles = NO;
+    self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeAlways;
+    self.navigationController.navigationBar.prefersLargeTitles = YES;
     [self refreshMiniPlayer];
 }
 
@@ -273,18 +276,11 @@ static inline UIColor *YXMusicSourceColor(NSString *source) {
 - (void)buildUI {
     UILayoutGuide *safe = self.view.safeAreaLayoutGuide;
 
-    // ===== 顶部：标题 + 副标题 =====
-    UILabel *heroTitle = [UILabel new];
-    heroTitle.translatesAutoresizingMaskIntoConstraints = NO;
-    heroTitle.text = @"发现音乐";
-    heroTitle.font = [UIFont systemFontOfSize:28 weight:UIFontWeightHeavy];
-    heroTitle.textColor = [UIColor labelColor];
-    [self.view addSubview:heroTitle];
-
+    // ===== 顶部：原生大标题「音乐」+ 一行音源说明 =====
     UILabel *heroSub = [UILabel new];
     heroSub.translatesAutoresizingMaskIntoConstraints = NO;
-    heroSub.text = @"网易云 · QQ · 酷狗 · 酷我 · 咪咕 · 本机直连";
-    heroSub.font = [UIFont systemFontOfSize:13 weight:UIFontWeightMedium];
+    heroSub.text = @"网易云 · QQ · 酷狗 · 酷我 · 咪咕";
+    heroSub.font = [UIFont systemFontOfSize:14 weight:UIFontWeightRegular];
     heroSub.textColor = [UIColor secondaryLabelColor];
     [self.view addSubview:heroSub];
 
@@ -295,9 +291,9 @@ static inline UIColor *YXMusicSourceColor(NSString *source) {
     searchWrap.layer.cornerRadius = 23;
     searchWrap.layer.cornerCurve = kCACornerCurveContinuous;
     searchWrap.layer.shadowColor = [UIColor blackColor].CGColor;
-    searchWrap.layer.shadowOpacity = 0.08;
-    searchWrap.layer.shadowRadius = 10;
-    searchWrap.layer.shadowOffset = CGSizeMake(0, 3);
+    searchWrap.layer.shadowOpacity = 0.05;
+    searchWrap.layer.shadowRadius = 8;
+    searchWrap.layer.shadowOffset = CGSizeMake(0, 2);
     [self.view addSubview:searchWrap];
 
     UIImageView *searchIcon = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"magnifyingglass"]];
@@ -328,10 +324,9 @@ static inline UIColor *YXMusicSourceColor(NSString *source) {
     [searchWrap addSubview:self.searchButton];
 
     [NSLayoutConstraint activateConstraints:@[
-        [heroTitle.topAnchor constraintEqualToAnchor:safe.topAnchor constant:8],
-        [heroTitle.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:20],
-        [heroSub.topAnchor constraintEqualToAnchor:heroTitle.bottomAnchor constant:2],
-        [heroSub.leadingAnchor constraintEqualToAnchor:heroTitle.leadingAnchor],
+        [heroSub.topAnchor constraintEqualToAnchor:safe.topAnchor constant:4],
+        [heroSub.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:20],
+        [heroSub.trailingAnchor constraintLessThanOrEqualToAnchor:safe.trailingAnchor constant:-20],
 
         [searchWrap.topAnchor constraintEqualToAnchor:heroSub.bottomAnchor constant:12],
         [searchWrap.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:18],
@@ -395,7 +390,7 @@ static inline UIColor *YXMusicSourceColor(NSString *source) {
 
     self.statusLabel = [UILabel new];
     self.statusLabel.translatesAutoresizingMaskIntoConstraints = NO;
-    self.statusLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightMedium];
+    self.statusLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightRegular];
     self.statusLabel.textColor = [UIColor secondaryLabelColor];
     self.statusLabel.numberOfLines = 2;
     self.statusLabel.text = @"";
@@ -497,8 +492,8 @@ static inline UIColor *YXMusicSourceColor(NSString *source) {
     card.backgroundColor = [UIColor secondarySystemGroupedBackgroundColor];
     card.layer.cornerRadius = 20;
     card.layer.cornerCurve = kCACornerCurveContinuous;
-    card.layer.borderWidth = 1;
-    card.layer.borderColor = [[UIColor separatorColor] colorWithAlphaComponent:0.35].CGColor;
+    card.layer.borderWidth = 0.5;
+    card.layer.borderColor = [[UIColor separatorColor] colorWithAlphaComponent:0.3].CGColor;
     [stack addArrangedSubview:card];
     [stack setCustomSpacing:24 afterView:sub];
     [card.widthAnchor constraintEqualToAnchor:stack.widthAnchor].active = YES;
@@ -596,12 +591,11 @@ static inline UIColor *YXMusicSourceColor(NSString *source) {
     [b setTitleColor:[UIColor labelColor] forState:UIControlStateNormal];
     b.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightMedium];
     b.titleLabel.lineBreakMode = NSLineBreakByTruncatingTail;
-    b.backgroundColor = [UIColor systemGroupedBackgroundColor];
+    b.backgroundColor = [UIColor tertiarySystemFillColor];
     b.contentEdgeInsets = UIEdgeInsetsMake(0, 14, 0, 14);
     b.layer.cornerRadius = 17;
     b.layer.cornerCurve = kCACornerCurveContinuous;
-    b.layer.borderWidth = 1;
-    b.layer.borderColor = [[UIColor separatorColor] colorWithAlphaComponent:0.45].CGColor;
+    b.layer.borderWidth = 0;
     [b addTarget:self action:action forControlEvents:UIControlEventTouchUpInside];
     b.accessibilityLabel = title;
     return b;
@@ -934,7 +928,7 @@ static inline UIColor *YXMusicSourceColor(NSString *source) {
         UILabel *vip = [[UILabel alloc] init];
         vip.tag = 205;
         vip.text = @"VIP";
-        vip.font = [UIFont systemFontOfSize:10 weight:UIFontWeightHeavy];
+        vip.font = [UIFont systemFontOfSize:10 weight:UIFontWeightSemibold];
         vip.textColor = [UIColor colorWithRed:0.72 green:0.53 blue:0.12 alpha:1.0];
         vip.backgroundColor = [UIColor colorWithRed:1.0 green:0.84 blue:0.35 alpha:0.28];
         vip.textAlignment = NSTextAlignmentCenter;

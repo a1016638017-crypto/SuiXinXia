@@ -25,7 +25,7 @@
         self.selectionStyle = UITableViewCellSelectionStyleDefault;
 
         self.nameLabel = [UILabel new];
-        self.nameLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
+        self.nameLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightSemibold];
         self.nameLabel.numberOfLines = 2;
         self.nameLabel.textColor = [UIColor labelColor];
 
@@ -36,7 +36,7 @@
         self.progressHeightConstraint.active = YES;
 
         self.statusLabel = [UILabel new];
-        self.statusLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleSubheadline];
+        self.statusLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightRegular];
         self.statusLabel.textColor = [UIColor secondaryLabelColor];
         self.statusLabel.numberOfLines = 2;
 
@@ -119,7 +119,10 @@
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.title = @"下载";
+    self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeAlways;
+    self.navigationController.navigationBar.prefersLargeTitles = YES;
     self.tableView = [[UITableView alloc] initWithFrame:CGRectZero style:UITableViewStyleInsetGrouped];
+    self.tableView.backgroundColor = [UIColor systemGroupedBackgroundColor];
     self.tableView.rowHeight = UITableViewAutomaticDimension;
     self.tableView.estimatedRowHeight = 68;
     [self.tableView registerClass:[YXDownloadCell class] forCellReuseIdentifier:@"task"];
@@ -132,6 +135,8 @@
 
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
+    self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeAlways;
+    self.navigationController.navigationBar.prefersLargeTitles = YES;
     [self reloadList];
 }
 
@@ -212,10 +217,11 @@
         }
     }
     CGFloat width = UIScreen.mainScreen.bounds.size.width;
-    UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, 52)];
-    UILabel *label = [[UILabel alloc] initWithFrame:CGRectMake(20, 6, width - 40, 40)];
-    label.font = [UIFont preferredFontForTextStyle:UIFontTextStyleHeadline];
-    label.textColor = [UIColor labelColor];
+    UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, 44)];
+    UILabel *label = [[UILabel alloc] initWithFrame:CGRectMake(20, 6, width - 40, 32)];
+    label.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
+    label.textColor = [UIColor secondaryLabelColor];
+    label.textAlignment = NSTextAlignmentLeft;
     if (running > 0) {
         label.text = [NSString stringWithFormat:@"%ld 个任务下载中 · 总速度 %@", (long)running, YXFormatSpeed(speed)];
     } else if (activeCount > 0) {
@@ -229,19 +235,45 @@
 
 - (UIView *)emptyStateView {
     UIView *view = [[UIView alloc] initWithFrame:self.tableView.bounds];
-    UILabel *label = [UILabel new];
-    label.translatesAutoresizingMaskIntoConstraints = NO;
-    label.numberOfLines = 0;
-    label.textAlignment = NSTextAlignmentCenter;
-    label.font = [UIFont preferredFontForTextStyle:UIFontTextStyleSubheadline];
-    label.textColor = [UIColor secondaryLabelColor];
-    label.text = @"还没有下载任务\n\n在「解析」页粘贴分享链接或直链\n解析预览后选择分辨率和线程数即可开始";
-    [view addSubview:label];
+
+    UIImageView *icon = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"arrow.down.circle"]];
+    icon.translatesAutoresizingMaskIntoConstraints = NO;
+    icon.tintColor = YXAccentColor();
+    icon.contentMode = UIViewContentModeScaleAspectFit;
+    UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:46 weight:UIImageSymbolWeightLight];
+    icon.preferredSymbolConfiguration = cfg;
+    [view addSubview:icon];
+
+    UILabel *title = [UILabel new];
+    title.translatesAutoresizingMaskIntoConstraints = NO;
+    title.text = @"暂无下载任务";
+    title.font = [UIFont systemFontOfSize:20 weight:UIFontWeightSemibold];
+    title.textColor = [UIColor labelColor];
+    title.textAlignment = NSTextAlignmentCenter;
+    [view addSubview:title];
+
+    UILabel *sub = [UILabel new];
+    sub.translatesAutoresizingMaskIntoConstraints = NO;
+    sub.numberOfLines = 0;
+    sub.textAlignment = NSTextAlignmentCenter;
+    sub.font = [UIFont systemFontOfSize:14 weight:UIFontWeightRegular];
+    sub.textColor = [UIColor secondaryLabelColor];
+    sub.text = @"在「解析」页粘贴分享链接或直链\n解析预览后点击即可开始下载";
+    [view addSubview:sub];
+
     [NSLayoutConstraint activateConstraints:@[
-        [label.centerXAnchor constraintEqualToAnchor:view.centerXAnchor],
-        [label.centerYAnchor constraintEqualToAnchor:view.centerYAnchor constant:-40],
-        [label.leadingAnchor constraintGreaterThanOrEqualToAnchor:view.leadingAnchor constant:24],
-        [label.trailingAnchor constraintLessThanOrEqualToAnchor:view.trailingAnchor constant:-24],
+        [icon.centerXAnchor constraintEqualToAnchor:view.centerXAnchor],
+        [icon.centerYAnchor constraintEqualToAnchor:view.centerYAnchor constant:-92],
+        [icon.widthAnchor constraintEqualToConstant:52],
+        [icon.heightAnchor constraintEqualToConstant:52],
+        [title.topAnchor constraintEqualToAnchor:icon.bottomAnchor constant:14],
+        [title.centerXAnchor constraintEqualToAnchor:view.centerXAnchor],
+        [title.leadingAnchor constraintGreaterThanOrEqualToAnchor:view.leadingAnchor constant:24],
+        [title.trailingAnchor constraintLessThanOrEqualToAnchor:view.trailingAnchor constant:-24],
+        [sub.topAnchor constraintEqualToAnchor:title.bottomAnchor constant:8],
+        [sub.centerXAnchor constraintEqualToAnchor:view.centerXAnchor],
+        [sub.leadingAnchor constraintGreaterThanOrEqualToAnchor:view.leadingAnchor constant:28],
+        [sub.trailingAnchor constraintLessThanOrEqualToAnchor:view.trailingAnchor constant:-28],
     ]];
     return view;
 }
