@@ -38,10 +38,11 @@ static const NSTimeInterval kYXAutoCheckCooldown      = 5.0;
 @property (nonatomic, assign) BOOL finishObserverRegistered;
 @property (nonatomic, weak) UIAlertController *visibleAlert;
 @property (nonatomic, assign) BOOL waitingForHost;
-@property (nonatomic, assign) BOOL forceUpdateLocked;
 @end
 
-@implementation YXUpdateChecker
+@implementation YXUpdateChecker {
+    BOOL _forceUpdateLocked;
+}
 
 + (instancetype)shared {
     static YXUpdateChecker *instance;
@@ -266,7 +267,7 @@ static const NSTimeInterval kYXAutoCheckCooldown      = 5.0;
 
 /// 应用或解除强制更新锁定：锁定时立即选中「下载」标签页并禁用底部标签栏点击，直到版本更新后才会解除
 - (void)setForceUpdateLocked:(BOOL)locked {
-    self.forceUpdateLocked = locked;
+    _forceUpdateLocked = locked;
     UITabBarController *tab = [self rootTabBarController];
     if (!tab) return;
     if (locked) {
@@ -310,7 +311,7 @@ static const NSTimeInterval kYXAutoCheckCooldown      = 5.0;
     NSString *target = [[NSUserDefaults standardUserDefaults] stringForKey:kYXForcedTargetVersionKey];
     if (target.length == 0) {
         // 没有持久化强制更新要求时确保标签栏处于可用状态
-        if (self.forceUpdateLocked) [self setForceUpdateLocked:NO];
+        if (_forceUpdateLocked) [self setForceUpdateLocked:NO];
         return;
     }
     NSString *current = [self currentAppVersion];
@@ -324,7 +325,7 @@ static const NSTimeInterval kYXAutoCheckCooldown      = 5.0;
 }
 
 - (BOOL)isForceUpdateLocked {
-    return self.forceUpdateLocked;
+    return _forceUpdateLocked;
 }
 
 #pragma mark - 版本判断与弹窗
@@ -544,56 +545,49 @@ static const NSTimeInterval kYXAutoCheckCooldown      = 5.0;
         return;
     }
     for (YXTask *t in [[YXDownloadManager shared].tasks copy]) {
-        if ([t.source isEqualToString:kYXUpdateSourceLabel] &&
-            (t.state == YXTaskStateQueued || t.state == YXTaskStateRunning || t.state == YXTaskStatePaused)) {
+        if (![t.source isEqualToString:kYXUpdateSourceLabel]) continue;
+        if (![t.fileName isEqualToString:name]) continue;
+        if (t.state == YXTaskStateQueued || t.state == YXTaskStateRunning || t.state == YXTaskStatePaused) {
             [self switchToDownloadsTab];
             YXShowToast([self topViewController], @"更新包正在下载中，可在下载页查看进度");
             return;
         }
+        if (t.state == YXTaskStateFailed) {
+            // 之前失败的同一个更新包：直接恢复任务，避免重复创建任务导致「点重试没反应」
+            UIViewController *downloadsVC = [self switchToDownloadsTab];
+            [[YXDownloadManager shared] resumeTask:t];
+            YXShowToast(downloadsVC, @"已重新开始下载更新包");
+            return;
+        }
     }
 
-    // 先探测直链：拿真实文件大小与是否支持 Range；totalBytes 为 0 时下载引擎不会拆多线程分片
-    UIViewController *top = [self topViewController];
-    YXShowToast(top, @"正在获取更新包直链…");
-    __weak typeof(self) weakSelf = self;
-    [[YXDownloadManager shared] probeURL:ipaURLStr completion:^(NSDictionary * _Nullable probe, NSString * _Nullable errorMessage) {
-        dispatch_async(dispatch_get_main_queue(), ^{
-            __strong typeof(weakSelf) selfRef = weakSelf;
-            if (!selfRef) return;
-            if (!probe || errorMessage.length) {
-                [selfRef showUpdateFailureAlertWithTitle:@"更新包下载失败"
-                                                 message:[NSString stringWithFormat:@"无法连接安装包直链：%@\n请检查网络后重试。", errorMessage.length ? errorMessage : @"没有响应"]];
-                return;
-            }
-            long long realSize = [probe[@"size"] isKindOfClass:NSNumber.class] ? [probe[@"size"] longLongValue] : 0;
-            if (realSize <= 0) realSize = expectedSize;
-            NSString *probeName = [probe[@"fileName"] isKindOfClass:NSString.class] ? probe[@"fileName"] : @"";
-            NSString *finalName = (probeName.length && ![probeName isEqualToString:@"download"]) ? probeName : name;
-            BOOL acceptsRanges = [probe[@"acceptsRanges"] isKindOfClass:NSNumber.class] ? [probe[@"acceptsRanges"] boolValue] : NO;
+    // 直接从版本清单提供的 ipa_url 开始下载：
+    // 不再先发 HEAD / Range 探测直链——国内网络访问 GitHub Release 时探测请求很容易超时，
+    // 之前会出现「获取更新包直链」连续失败好几次才能成功一次。update.json（或 Releases API）已带
+    // ipa_size / ipa_name，足够直接建立多线程下载；即使没有大小，也能以单连接正常下载。
+    long long realSize = expectedSize;
+    NSString *finalName = name;
+    NSString *shaRaw = [info[@"ipa_sha256"] isKindOfClass:NSString.class] ? (NSString *)info[@"ipa_sha256"] : @"";
+    NSString *sha = [shaRaw lowercaseString];
+    if (sha.length == 64) {
+        NSMutableDictionary *map = [[[NSUserDefaults standardUserDefaults] dictionaryForKey:kYXPendingHashesKey] mutableCopy] ?: [NSMutableDictionary dictionary];
+        map[finalName] = sha;
+        [[NSUserDefaults standardUserDefaults] setObject:map forKey:kYXPendingHashesKey];
+    }
 
-            NSString *shaRaw = [info[@"ipa_sha256"] isKindOfClass:NSString.class] ? (NSString *)info[@"ipa_sha256"] : @"";
-            NSString *sha = [shaRaw lowercaseString];
-            if (sha.length == 64) {
-                NSMutableDictionary *map = [[[NSUserDefaults standardUserDefaults] dictionaryForKey:kYXPendingHashesKey] mutableCopy] ?: [NSMutableDictionary dictionary];
-                map[finalName] = sha;
-                [[NSUserDefaults standardUserDefaults] setObject:map forKey:kYXPendingHashesKey];
-            }
-
-            NSInteger threads = acceptsRanges ? YXDefaultDownloadThreads() : 1;
-            [selfRef ensureFinishObserver];
-            UIViewController *downloadsVC = [selfRef switchToDownloadsTab];
-            YXTask *task = [[YXDownloadManager shared] startTaskWithURL:ipaURLStr
-                                                              fileName:finalName
-                                                            totalBytes:realSize
-                                                                source:kYXUpdateSourceLabel
-                                                               threads:threads
-                                                              audioURL:nil
-                                                             audioSize:0
-                                                               headers:nil
-                                                          audioHeaders:nil];
-            YXShowToast(downloadsVC, [NSString stringWithFormat:@"已开始下载更新包（%ld 线程）", (long)task.threads]);
-        });
-    }];
+    NSInteger threads = realSize > 0 ? YXDefaultDownloadThreads() : 1;
+    [self ensureFinishObserver];
+    UIViewController *downloadsVC = [self switchToDownloadsTab];
+    YXTask *task = [[YXDownloadManager shared] startTaskWithURL:ipaURLStr
+                                                      fileName:finalName
+                                                    totalBytes:realSize
+                                                        source:kYXUpdateSourceLabel
+                                                       threads:threads
+                                                      audioURL:nil
+                                                     audioSize:0
+                                                       headers:nil
+                                                  audioHeaders:nil];
+    YXShowToast(downloadsVC, [NSString stringWithFormat:@"已开始下载更新包（%ld 线程）", (long)task.threads]);
 }
 
 - (UIViewController *)switchToDownloadsTab {
@@ -677,7 +671,7 @@ static const NSTimeInterval kYXAutoCheckCooldown      = 5.0;
 /// 更新流程失败提示：普通更新给「知道了」；强制更新锁定状态下额外给「重试」并重新检查更新，
 /// 避免用户被锁在下载页却没有任何继续操作的入口。
 - (void)showUpdateFailureAlertWithTitle:(NSString *)title message:(NSString *)message {
-    if (self.forceUpdateLocked || [self hasPendingForcedTarget]) {
+    if (_forceUpdateLocked || [self hasPendingForcedTarget]) {
         [self showForceRetryAlertWithTitle:title message:message];
     } else {
         [self showSimpleAlert:title message:message];

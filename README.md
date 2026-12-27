@@ -1,8 +1,16 @@
-# 随心下 · 纯 Objective-C 全功能版 v2.10.4（Linux 交叉编译直出未签名 IPA）
+# 随心下 · 纯 Objective-C 全功能版 v2.10.5（Linux 交叉编译直出未签名 IPA）
 
 > 源码仓库：https://github.com/a1016638017-crypto/SuiXinXia （公开仓库，AGPL-3.0-or-later；完整源码同时随安装包附带「随心下-ObjC版源码.zip」）
 >
-> 版本号：`CFBundleShortVersionString = 2.10.4`，`CFBundleVersion = 39`（定义在 `native/Info.plist`；App 内「设置 › 版本」直接读取 Info.plist 显示，不再写死）。以后升版本只改 `Info.plist` 这两个字段即可。
+> 版本号：`CFBundleShortVersionString = 2.10.5`，`CFBundleVersion = 40`（定义在 `native/Info.plist`；App 内「设置 › 版本」直接读取 Info.plist 显示，不再写死）。以后升版本只改 `Info.plist` 这两个字段即可。
+
+## v2.10.5 更新（修复更新包直链难获取 + 切换网络后下载中断）
+
+- 应用内更新不再先探测 Release 直链（此前跨境网络下 HEAD / Range 探测常超时，需要试很多次才能进入下载）：直接使用清单里的 `ipa_url`、`ipa_name`、`ipa_size` 启动多线程下载，秒开下载。
+- 更新下载失败后再次点「立即更新」会直接恢复同一个更新任务，不重复新建任务。
+- 下载引擎增加网络切换自动重试：Wi-Fi 关闭 / 切到移动数据等导致连接中断时，不再立刻判失败，而是自动取消旧连接并按 1–4 秒退避重连（最多 6 次，已完成分片继续复用）；状态行显示「网络波动，正在自动重试…」。手动暂停 / 重试会重置重试计数，点按失败任务可正常续传。
+- 服务器返回 5xx / 408 / 429 或忽略 Range 分片时也会自动重试，并自动降级为单连接下载。
+- 版本号 `2.10.5`（构建 `40`）。
 
 ## v2.10.4 更新（强制更新锁定下载页）
 

@@ -1,13 +1,13 @@
 {
-  "latest_version": "2.10.4",
-  "minimum_version": "2.10.4",
+  "latest_version": "2.10.5",
+  "minimum_version": "2.10.5",
   "force": true,
   "enabled": true,
   "download_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/latest",
-  "ipa_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/download/v2.10.4/SuiXinXia-v2.10.4-unsigned.ipa",
-  "ipa_name": "SuiXinXia-v2.10.4-unsigned.ipa",
-  "ipa_size": 907659,
-  "ipa_sha256": "da6164d06aa0afbae2133c9cba7752c2602c2e008c38a1ab0b644104745a2d5d",
-  "release_notes": "强制更新体验优化：检测到强制更新后立即进入下载页并锁定底部标签栏，无法切换到其他页面；大退重进仍保持锁定，直到安装最新版本后才解除。",
+  "ipa_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/download/v2.10.5/SuiXinXia-v2.10.5-unsigned.ipa",
+  "ipa_name": "SuiXinXia-v2.10.5-unsigned.ipa",
+  "ipa_size": 908864,
+  "ipa_sha256": "5cbb28f56811228d015dc30825e61d43edf5a638405b612d20e35d6139e46031",
+  "release_notes": "修复应用内更新获取安装包直链困难的问题；下载中切换 Wi-Fi / 移动网络会自动重试并继续下载，点按失败任务也能稳定续传。",
   "published_at": "2026-12-27"
 }

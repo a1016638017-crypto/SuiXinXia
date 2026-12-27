@@ -24,6 +24,7 @@
 @property (nonatomic, assign) long long written;
 @property (nonatomic, assign) BOOL finished;
 @property (nonatomic, copy) NSString *errorMessage;
+@property (nonatomic, assign) BOOL retryable;
 @end
 @implementation YXPart
 @end
@@ -193,6 +194,9 @@ NSInteger YXDefaultDownloadThreads(void) {
     BOOL _notifyScheduled;
     NSMutableDictionary<NSString *, NSNumber *> *_speedTime;
     NSMutableDictionary<NSString *, NSNumber *> *_speedBytes;
+    NSMutableDictionary<NSString *, NSNumber *> *_retryCountByTaskId;    // 自动重试次数（仅运行时）
+    NSMutableDictionary<NSString *, NSNumber *> *_retryTokenByTaskId;    // 重试令牌：暂停 / 删除 / 重新开始后让旧定时块失效
+    NSMutableDictionary<NSString *, NSNumber *> *_retryPendingByTaskId;  // 是否已有排队的自动重试
     NSString *_tasksFile;
     NSString *_workRoot;
 }
@@ -215,6 +219,9 @@ NSInteger YXDefaultDownloadThreads(void) {
         _partsByKey = [NSMutableDictionary dictionary];
         _speedTime = [NSMutableDictionary dictionary];
         _speedBytes = [NSMutableDictionary dictionary];
+        _retryCountByTaskId = [NSMutableDictionary dictionary];
+        _retryTokenByTaskId = [NSMutableDictionary dictionary];
+        _retryPendingByTaskId = [NSMutableDictionary dictionary];
 
         NSInteger saved = [[NSUserDefaults standardUserDefaults] integerForKey:@"defaultThreads"];
         _defaultThreads = saved > 0 ? MIN(MAX(saved, 1), 32) : 8;
@@ -235,6 +242,8 @@ NSInteger YXDefaultDownloadThreads(void) {
         config.timeoutIntervalForRequest = 30;
         config.timeoutIntervalForResource = 60 * 60 * 24;
         config.HTTPMaximumConnectionsPerHost = 64;
+        // 切换 Wi-Fi / 蜂窝网络期间允许等待网络恢复，而不是立刻失败
+        if (@available(iOS 11.0, *)) config.waitsForConnectivity = YES;
         _session = [NSURLSession sessionWithConfiguration:config delegate:self delegateQueue:_delegateQueue];
 
         [self load];
@@ -396,8 +405,83 @@ NSInteger YXDefaultDownloadThreads(void) {
     return t;
 }
 
+#pragma mark - 网络切换 / 自动重试
+
+- (void)cancelPendingAutoRetryForTaskId:(NSString *)taskId {
+    if (taskId.length == 0) return;
+    NSInteger token = [_retryTokenByTaskId[taskId] integerValue] + 1;
+    _retryTokenByTaskId[taskId] = @(token);
+    [_retryPendingByTaskId removeObjectForKey:taskId];
+}
+
+- (void)resetRetryStateForTaskId:(NSString *)taskId {
+    if (taskId.length == 0) return;
+    [_retryCountByTaskId removeObjectForKey:taskId];
+    [_retryPendingByTaskId removeObjectForKey:taskId];
+    NSInteger token = [_retryTokenByTaskId[taskId] integerValue] + 1;
+    _retryTokenByTaskId[taskId] = @(token);
+}
+
+- (BOOL)isRecoverableNetworkError:(NSError *)error {
+    if (![error.domain isEqualToString:NSURLErrorDomain]) return NO;
+    switch (error.code) {
+        case NSURLErrorTimedOut:
+        case NSURLErrorCancelled:               // 运行中被系统取消（切换网络时可能出现），用户主动暂停会先置 Paused 并清空分片表
+        case NSURLErrorCannotFindHost:
+        case NSURLErrorCannotConnectToHost:
+        case NSURLErrorNetworkConnectionLost:
+        case NSURLErrorDNSLookupFailed:
+        case NSURLErrorNotConnectedToInternet:
+        case NSURLErrorInternationalRoamingOff:
+        case NSURLErrorCallIsActive:
+        case NSURLErrorDataNotAllowed:
+            return YES;
+        default:
+            return NO;
+    }
+}
+
+- (void)scheduleAutoRetryForTaskId:(NSString *)taskId {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        YXTask *t = [self taskWithId:taskId];
+        if (!t || t.cancelled || t.state != YXTaskStateRunning) return;
+        if ([_retryPendingByTaskId[taskId] boolValue]) return;   // 同一次故障的不同分片回调只触发一次重试
+        if (t.kind == YXTaskKindHLS) {
+            [self failTaskId:taskId message:@"网络连接中断，请检查网络后点按重试"];
+            return;
+        }
+        NSInteger count = [_retryCountByTaskId[taskId] integerValue];
+        if (count >= 6) {
+            [self failTaskId:taskId message:@"网络多次中断，请检查网络后点按重试"];
+            return;
+        }
+        count++;
+        _retryCountByTaskId[taskId] = @(count);
+        _retryPendingByTaskId[taskId] = @YES;
+        NSInteger token = [_retryTokenByTaskId[taskId] integerValue] + 1;
+        _retryTokenByTaskId[taskId] = @(token);
+        t.speed = 0;
+        t.errorMessage = [NSString stringWithFormat:@"网络波动，正在自动重试（第 %ld 次）…", (long)count];
+        [self cancelStageForTask:t];
+        [self notifyUpdate];
+        NSTimeInterval delay = MIN(0.8 + 0.6 * count, 4.0);
+        __weak typeof(self) weakSelf = self;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            YXDownloadManager *strong = weakSelf;
+            if (!strong) return;
+            if ([strong->_retryTokenByTaskId[taskId] integerValue] != token) return;
+            [strong->_retryPendingByTaskId removeObjectForKey:taskId];
+            YXTask *task = [strong taskWithId:taskId];
+            if (!task || task.cancelled || task.state != YXTaskStateRunning) return;
+            task.errorMessage = @"";
+            [strong startStageForTask:task stage:task.stage];
+        });
+    });
+}
+
 - (void)beginTask:(YXTask *)task {
     if (task.state == YXTaskStateRunning) return;
+    [self resetRetryStateForTaskId:task.taskId];
     task.state = YXTaskStateRunning;
     task.errorMessage = @"";
     task.speed = 0;
@@ -701,6 +785,8 @@ NSInteger YXDefaultDownloadThreads(void) {
     dispatch_async(dispatch_get_main_queue(), ^{
         YXTask *t = [self taskWithId:taskId];
         if (!t || t.state != YXTaskStateRunning) return;
+        [self cancelPendingAutoRetryForTaskId:taskId];
+        [_retryCountByTaskId removeObjectForKey:taskId];
         [self cancelStageForTask:t];
         t.state = YXTaskStateFailed;
         t.errorMessage = message.length ? message : @"下载失败";
@@ -712,6 +798,7 @@ NSInteger YXDefaultDownloadThreads(void) {
 
 - (void)pauseTask:(YXTask *)task {
     if (task.state != YXTaskStateRunning && task.state != YXTaskStateQueued) return;
+    [self resetRetryStateForTaskId:task.taskId];
     task.state = YXTaskStatePaused;
     task.speed = 0;
     [self cancelStageForTask:task];
@@ -750,6 +837,7 @@ NSInteger YXDefaultDownloadThreads(void) {
     task.cancelled = YES;
     task.state = YXTaskStatePaused;
     task.speed = 0;
+    [self resetRetryStateForTaskId:task.taskId];
     // 2) 取消该任务所有在途连接、清掉内存里的分片表
     [self cancelStageForTask:task];
     // 3) 立即删一次：临时分片目录（Caches/YXWork/<taskId>）+ 文件本体（Documents/随心下/<localName>）
@@ -877,6 +965,7 @@ NSInteger YXDefaultDownloadThreads(void) {
     // DASH 第 0 阶段（视频轨）完成 → 开始下音轨
     if (task.kind == YXTaskKindDash && stage == 0) {
         task.stage = 1;
+        [self resetRetryStateForTaskId:task.taskId];
         [self persist];
         [self startStageForTask:task stage:1];
         return;
@@ -912,6 +1001,7 @@ NSInteger YXDefaultDownloadThreads(void) {
 }
 
 - (void)finishTask:(YXTask *)task tempPath:(NSString *)tempPath {
+    [self resetRetryStateForTaskId:task.taskId];
     NSFileManager *fm = [NSFileManager defaultManager];
     if (task.cancelled) {
         // 任务已被用户删除：不要把临时文件搬进「随心下」目录
@@ -1193,7 +1283,12 @@ didFinishDownloadingToURL:(NSURL *)location {
     NSHTTPURLResponse *http = [downloadTask.response isKindOfClass:[NSHTTPURLResponse class]]
         ? (NSHTTPURLResponse *)downloadTask.response : nil;
     if (http && (http.statusCode < 200 || http.statusCode >= 300)) {
-        p.errorMessage = [NSString stringWithFormat:@"服务器返回 HTTP %ld，直链可能已过期，请重新解析", (long)http.statusCode];
+        if (http.statusCode >= 500 || http.statusCode == 408 || http.statusCode == 429) {
+            p.retryable = YES;
+            p.errorMessage = [NSString stringWithFormat:@"服务器暂时不可用（HTTP %ld）", (long)http.statusCode];
+        } else {
+            p.errorMessage = [NSString stringWithFormat:@"服务器返回 HTTP %ld，直链可能已过期，请重新解析", (long)http.statusCode];
+        }
         return;
     }
     if (p.expected > 0 && http.statusCode != 206) {
@@ -1229,14 +1324,36 @@ didFinishDownloadingToURL:(NSURL *)location {
     }
     if (!p) return;
 
+    YXTask *owner = [self taskWithId:p.taskId];
+    if (!owner || owner.cancelled || owner.state != YXTaskStateRunning) {
+        // 已暂停 / 已删除：不再触发重试或失败，分片表已由 cancelStageForTask 清理
+        return;
+    }
+
     if (error) {
         if (p.finished) return;
-        if (error.code == NSURLErrorCancelled) return;   // 暂停引起，不报错
+        if ([self isRecoverableNetworkError:error]) {
+            // 出错后不直接判失败：先自动重试（重连后已完成的分片会复用），连续多次失败才显示失败
+            [self scheduleAutoRetryForTaskId:p.taskId];
+            return;
+        }
         [self failTaskId:p.taskId message:error.localizedDescription ?: @"网络错误"];
         return;
     }
     if (p.errorMessage.length) {
-        [self failTaskId:p.taskId message:p.errorMessage];
+        if (p.retryable) {
+            [self scheduleAutoRetryForTaskId:p.taskId];
+        } else if ([p.errorMessage containsString:@"不支持分片"] || [p.errorMessage containsString:@"未按分片返回"]) {
+            // 服务器忽略 Range：自动降为单连接重试（而不是让「点重试」反复以同样方式失败）
+            dispatch_async(dispatch_get_main_queue(), ^{
+                YXTask *t = [self taskWithId:p.taskId];
+                if (!t || t.state != YXTaskStateRunning) return;
+                t.threads = 1;
+                [self scheduleAutoRetryForTaskId:t.taskId];
+            });
+        } else {
+            [self failTaskId:p.taskId message:p.errorMessage];
+        }
         return;
     }
     [self stageAllPartsDoneForKey:[self keyForTaskId:p.taskId stage:p.stage]];

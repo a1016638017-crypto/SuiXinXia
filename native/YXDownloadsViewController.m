@@ -92,6 +92,11 @@
             break;
         case YXTaskStateRunning:
         case YXTaskStateQueued: {
+            if (task.errorMessage.length) {
+                self.statusLabel.textColor = [UIColor systemOrangeColor];
+                self.statusLabel.text = task.errorMessage;
+                break;
+            }
             if (task.kind == YXTaskKindHLS) {
                 self.statusLabel.text = [NSString stringWithFormat:@"HLS 下载中 · 片段 %lld / %lld · %ld 路并行",
                                          task.receivedBytes, task.totalBytes, (long)task.threads];
