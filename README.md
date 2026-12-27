@@ -1,8 +1,15 @@
-# 随心下 · 纯 Objective-C 全功能版 v2.10.0（Linux 交叉编译直出未签名 IPA）
+# 随心下 · 纯 Objective-C 全功能版 v2.10.1（Linux 交叉编译直出未签名 IPA）
 
 > 源码仓库：https://github.com/a1016638017-crypto/SuiXinXia （公开仓库，AGPL-3.0-or-later；完整源码同时随安装包附带「随心下-ObjC版源码.zip」）
 >
-> 版本号：`CFBundleShortVersionString = 2.10.0`，`CFBundleVersion = 35`（定义在 `native/Info.plist`；App 内「设置 › 版本」直接读取 Info.plist 显示，不再写死）。以后升版本只改 `Info.plist` 这两个字段即可。
+> 版本号：`CFBundleShortVersionString = 2.10.1`，`CFBundleVersion = 36`（定义在 `native/Info.plist`；App 内「设置 › 版本」直接读取 Info.plist 显示，不再写死）。以后升版本只改 `Info.plist` 这两个字段即可。
+
+## v2.10.1 更新（支持范围恢复旧版、账号页真实 Logo、修复下载中滑动删除回弹）
+
+- 解析页「支持范围」恢复为旧版紧凑文字说明，不再使用图标卡片。
+- 账号页接入 19 个平台真实 Logo（网盘 / 视频 / 音乐），随 App 内置打包，不依赖联网加载；缺省时仍回退为文字图标。
+- 修复正在下载的任务左滑删除时「一滑就卡回去」：下载进度刷新改为原地更新可见卡片，不再高频 reloadData 打断滑动手势；删除时先完成系统滑动收起动画，再刷新列表，进行中任务会立即停止并清掉临时分片与文件。
+- 版本号 `2.10.1`（构建 `36`）。
 
 ## v2.10.0 更新（Apple / iOS 原生风格 UI 整体改造）
 

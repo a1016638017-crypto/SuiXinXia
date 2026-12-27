@@ -11,8 +11,22 @@
 #import "YXModels.h"
 #import "YXUI.h"
 
+static UIImage *YXPlatformLogoImage(NSString *key) {
+    if (key.length == 0) return nil;
+    static NSMutableDictionary<NSString *, UIImage *> *cache;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ cache = [NSMutableDictionary dictionary]; });
+    UIImage *img = cache[key];
+    if (img) return img;
+    NSString *path = [[NSBundle mainBundle] pathForResource:key ofType:@"png" inDirectory:@"PlatformLogos"];
+    if (path.length) img = [UIImage imageWithContentsOfFile:path];
+    if (img) cache[key] = img;
+    return img;
+}
+
 @interface YXAccountCell : UITableViewCell
 @property (nonatomic, strong) UIView *iconBox;
+@property (nonatomic, strong) UIImageView *logoView;
 @property (nonatomic, strong) UILabel *iconLabel;
 @property (nonatomic, strong) UIView *statusDot;
 @property (nonatomic, strong) UILabel *titleLabel;
@@ -21,6 +35,7 @@
 @property (nonatomic, strong) UIImageView *checkView;
 - (void)configureWithName:(NSString *)name
                   benefit:(NSString *)benefit
+                  logoKey:(NSString *)logoKey
                 available:(BOOL)available
                  loggedIn:(BOOL)loggedIn
                  nickname:(NSString *)nickname
@@ -41,6 +56,14 @@
         self.iconBox.layer.cornerRadius = 10;
         self.iconBox.layer.cornerCurve = kCACornerCurveContinuous;
         [self.contentView addSubview:self.iconBox];
+
+        self.logoView = [UIImageView new];
+        self.logoView.translatesAutoresizingMaskIntoConstraints = NO;
+        self.logoView.contentMode = UIViewContentModeScaleAspectFill;
+        self.logoView.clipsToBounds = YES;
+        self.logoView.layer.cornerRadius = 10;
+        self.logoView.layer.cornerCurve = kCACornerCurveContinuous;
+        [self.iconBox addSubview:self.logoView];
 
         self.iconLabel = [UILabel new];
         self.iconLabel.translatesAutoresizingMaskIntoConstraints = NO;
@@ -104,6 +127,10 @@
         [NSLayoutConstraint activateConstraints:@[
             [self.iconBox.widthAnchor constraintEqualToConstant:40],
             [self.iconBox.heightAnchor constraintEqualToConstant:40],
+            [self.logoView.topAnchor constraintEqualToAnchor:self.iconBox.topAnchor],
+            [self.logoView.bottomAnchor constraintEqualToAnchor:self.iconBox.bottomAnchor],
+            [self.logoView.leadingAnchor constraintEqualToAnchor:self.iconBox.leadingAnchor],
+            [self.logoView.trailingAnchor constraintEqualToAnchor:self.iconBox.trailingAnchor],
             [self.iconLabel.centerXAnchor constraintEqualToAnchor:self.iconBox.centerXAnchor],
             [self.iconLabel.centerYAnchor constraintEqualToAnchor:self.iconBox.centerYAnchor],
             [self.statusDot.widthAnchor constraintEqualToConstant:10],
@@ -124,15 +151,27 @@
 
 - (void)configureWithName:(NSString *)name
                   benefit:(NSString *)benefit
+                  logoKey:(NSString *)logoKey
                 available:(BOOL)available
                  loggedIn:(BOOL)loggedIn
                  nickname:(NSString *)nickname
                  canLogin:(BOOL)canLogin
                      tint:(UIColor *)tint {
     UIColor *brand = tint ?: YXAccentColor();
-    self.iconBox.backgroundColor = available ? [brand colorWithAlphaComponent:0.14] : [UIColor tertiarySystemFillColor];
-    self.iconLabel.text = name.length ? [name substringToIndex:1] : @"?";
-    self.iconLabel.textColor = available ? brand : [UIColor secondaryLabelColor];
+    UIImage *logo = YXPlatformLogoImage(logoKey);
+    if (logo) {
+        self.logoView.image = logo;
+        self.logoView.hidden = NO;
+        self.logoView.alpha = available ? 1.0 : 0.42;
+        self.iconLabel.hidden = YES;
+        self.iconBox.backgroundColor = [UIColor clearColor];
+    } else {
+        self.logoView.hidden = YES;
+        self.iconLabel.hidden = NO;
+        self.iconBox.backgroundColor = available ? [brand colorWithAlphaComponent:0.14] : [UIColor tertiarySystemFillColor];
+        self.iconLabel.text = name.length ? [name substringToIndex:1] : @"?";
+        self.iconLabel.textColor = available ? brand : [UIColor secondaryLabelColor];
+    }
     self.titleLabel.text = name;
     self.titleLabel.textColor = available ? [UIColor labelColor] : [UIColor secondaryLabelColor];
 
@@ -199,6 +238,7 @@
         [drives addObject:@{
             @"isVideo": @NO, @"isMusic": @NO, @"platform": @(p),
             @"name": YXSharePlatformName(p), @"benefit": YXSharePlatformLoginBenefit(p),
+            @"logo": YXSharePlatformKey(p) ?: @"",
             @"available": @(available), @"canLogin": @(canLogin),
             @"manualOnly": @NO, @"passwordLogin": @(passwordLogin),
             @"tint": YXSharePlatformTint(p),
@@ -219,6 +259,7 @@
         [videos addObject:@{
             @"isVideo": @YES, @"isMusic": @NO, @"platform": @(p),
             @"name": YXVideoPlatformName(p), @"benefit": YXVideoPlatformLoginBenefit(p),
+            @"logo": YXVideoPlatformKey(p) ?: @"",
             @"available": @YES, @"canLogin": @(canLogin),
             @"manualOnly": @(manualOnly), @"passwordLogin": @NO,
             @"tint": YXVideoPlatformTint(p),
@@ -243,6 +284,7 @@
         [musics addObject:@{
             @"isVideo": @NO, @"isMusic": @YES, @"source": cfg[@"id"] ?: @"",
             @"name": cfg[@"name"] ?: @"音乐平台", @"benefit": cfg[@"benefit"] ?: @"",
+            @"logo": cfg[@"id"] ?: @"",
             @"available": @YES, @"canLogin": @YES,
             @"manualOnly": @NO, @"passwordLogin": @NO,
             @"tint": tint,
@@ -313,6 +355,7 @@
     BOOL loggedIn = available && [self isLoggedInEntry:entry];
     [cell configureWithName:(entry[@"name"] ?: @"")
                     benefit:(entry[@"benefit"] ?: @"")
+                    logoKey:(entry[@"logo"] ?: @"")
                   available:available
                    loggedIn:loggedIn
                    nickname:storedNickname

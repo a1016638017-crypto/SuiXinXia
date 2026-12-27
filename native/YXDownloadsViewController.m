@@ -112,6 +112,8 @@
 
 @interface YXDownloadsViewController () <YXDownloadManagerDelegate>
 @property (nonatomic, copy) NSArray<YXTask *> *items;
+@property (nonatomic, assign) BOOL showingEmptyState;
+@property (nonatomic, assign) BOOL suppressReloadDuringSwipeDelete;
 @end
 
 @implementation YXDownloadsViewController
@@ -198,10 +200,42 @@
         if (a.completedAt < b.completedAt) return NSOrderedDescending;
         return NSOrderedSame;
     }];
-    self.items = [active arrayByAddingObjectsFromArray:completed];
+    NSArray<YXTask *> *oldItems = self.items ?: @[];
+    NSArray<YXTask *> *newItems = [active arrayByAddingObjectsFromArray:completed];
+    BOOL sameOrder = (oldItems.count == newItems.count);
+    BOOL stateChanged = NO;
+    if (sameOrder) {
+        for (NSUInteger i = 0; i < newItems.count; i++) {
+            if (oldItems[i] != newItems[i]) { sameOrder = NO; break; }
+            if (oldItems[i].state != newItems[i].state || oldItems[i].savedToPhotos != newItems[i].savedToPhotos) {
+                stateChanged = YES;
+            }
+        }
+    }
+    self.items = newItems;
     [self updateHeader];
-    self.tableView.backgroundView = self.items.count == 0 ? [self emptyStateView] : nil;
-    [self.tableView reloadData];
+
+    BOOL empty = (newItems.count == 0);
+    if (empty != self.showingEmptyState) {
+        self.showingEmptyState = empty;
+        self.tableView.backgroundView = empty ? [self emptyStateView] : nil;
+    }
+
+    if (sameOrder && !stateChanged) {
+        // 任务顺序与状态都没变（多数是下载进度刷新）：原地更新可见 cell，不调用 reloadData，
+        // 否则持续刷新会把正在左滑的删除手势强行弹回。
+        if (!empty) {
+            for (NSIndexPath *ip in [self.tableView indexPathsForVisibleRows]) {
+                if (ip.row < 0 || ip.row >= (NSInteger)newItems.count) continue;
+                UITableViewCell *cell = [self.tableView cellForRowAtIndexPath:ip];
+                if ([cell isKindOfClass:[YXDownloadCell class]]) {
+                    [(YXDownloadCell *)cell configureWithTask:newItems[(NSUInteger)ip.row]];
+                }
+            }
+        }
+    } else {
+        [self.tableView reloadData];
+    }
 }
 
 - (void)updateHeader {
@@ -217,11 +251,21 @@
         }
     }
     CGFloat width = UIScreen.mainScreen.bounds.size.width;
-    UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, 44)];
-    UILabel *label = [[UILabel alloc] initWithFrame:CGRectMake(20, 6, width - 40, 32)];
-    label.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
-    label.textColor = [UIColor secondaryLabelColor];
-    label.textAlignment = NSTextAlignmentLeft;
+    UIView *header = self.tableView.tableHeaderView;
+    UILabel *label = nil;
+    if (!header) {
+        header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, 44)];
+        label = [[UILabel alloc] initWithFrame:CGRectMake(20, 6, width - 40, 32)];
+        label.tag = 9001;
+        label.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
+        label.textColor = [UIColor secondaryLabelColor];
+        label.textAlignment = NSTextAlignmentLeft;
+        [header addSubview:label];
+        self.tableView.tableHeaderView = header;
+    } else {
+        label = [header viewWithTag:9001];
+        label.frame = CGRectMake(20, 6, width - 40, 32);
+    }
     if (running > 0) {
         label.text = [NSString stringWithFormat:@"%ld 个任务下载中 · 总速度 %@", (long)running, YXFormatSpeed(speed)];
     } else if (activeCount > 0) {
@@ -229,8 +273,6 @@
     } else {
         label.text = @"当前没有进行中的下载";
     }
-    [header addSubview:label];
-    self.tableView.tableHeaderView = header;
 }
 
 - (UIView *)emptyStateView {
@@ -281,6 +323,7 @@
 #pragma mark - YXDownloadManagerDelegate
 
 - (void)downloadManagerDidUpdate {
+    if (self.suppressReloadDuringSwipeDelete) return;
     [self reloadList];
 }
 
@@ -328,14 +371,24 @@
 /// 左滑进入删除操作（和系统邮件 / 相册一样的滑动出红色「删除」按钮）：
 /// 下载中 / 已暂停 / 失败 / 已完成的任务都可以滑，删除时取消在途连接、清临时分片，并同时删除文件本体
 - (UISwipeActionsConfiguration *)tableView:(UITableView *)tableView trailingSwipeActionsConfigurationForRowAtIndexPath:(NSIndexPath *)indexPath {
+    if (indexPath.row < 0 || indexPath.row >= (NSInteger)self.items.count) return nil;
     YXTask *task = self.items[(NSUInteger)indexPath.row];
     __weak typeof(self) weakSelf = self;
     UIContextualAction *deleteAction = [UIContextualAction contextualActionWithStyle:UIContextualActionStyleDestructive
                                                                                title:@"删除"
                                                                              handler:^(UIContextualAction *action, UIView *sourceView, void (^completionHandler)(BOOL)) {
+        __strong typeof(weakSelf) s = weakSelf;
+        if (!s) { completionHandler(NO); return; }
+        // 先让系统的滑动收起动画走完，再删任务并刷新列表，避免删除按钮卡在半开状态
+        s.suppressReloadDuringSwipeDelete = YES;
         [[YXDownloadManager shared] deleteTask:task removeFile:YES];
-        [weakSelf reloadList];
         completionHandler(YES);
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            __strong typeof(weakSelf) strongSelf = weakSelf;
+            if (!strongSelf) return;
+            strongSelf.suppressReloadDuringSwipeDelete = NO;
+            [strongSelf reloadList];
+        });
     }];
     deleteAction.image = [UIImage systemImageNamed:@"trash"];
     deleteAction.backgroundColor = [UIColor systemRedColor];

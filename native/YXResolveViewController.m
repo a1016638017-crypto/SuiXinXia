@@ -273,75 +273,18 @@ static const NSUInteger kHistoryShow = 8;
         [self.historyList.bottomAnchor constraintEqualToAnchor:histCard.bottomAnchor constant:-4],
     ]];
 
-    // 支持范围：用轻量分组卡片 + SF Symbols 分行，替代原大段密排文字
+    // 支持范围（恢复旧版纯文字说明）
     UILabel *hintTitle = [UILabel new];
     hintTitle.text = @"支持范围";
-    hintTitle.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
-    hintTitle.textColor = [UIColor secondaryLabelColor];
+    hintTitle.font = [UIFont preferredFontForTextStyle:UIFontTextStyleHeadline];
     [stack addArrangedSubview:hintTitle];
-    [stack setCustomSpacing:8 afterView:hintTitle];
 
-    UIView *hintCard = [UIView new];
-    hintCard.backgroundColor = [UIColor secondarySystemGroupedBackgroundColor];
-    hintCard.layer.cornerRadius = 16;
-    hintCard.layer.cornerCurve = kCACornerCurveContinuous;
-    [stack addArrangedSubview:hintCard];
-
-    UIStackView *infoStack = [UIStackView new];
-    infoStack.translatesAutoresizingMaskIntoConstraints = NO;
-    infoStack.axis = UILayoutConstraintAxisVertical;
-    infoStack.spacing = 14;
-    [hintCard addSubview:infoStack];
-    [NSLayoutConstraint activateConstraints:@[
-        [infoStack.topAnchor constraintEqualToAnchor:hintCard.topAnchor constant:16],
-        [infoStack.leadingAnchor constraintEqualToAnchor:hintCard.leadingAnchor constant:16],
-        [infoStack.trailingAnchor constraintEqualToAnchor:hintCard.trailingAnchor constant:-16],
-        [infoStack.bottomAnchor constraintEqualToAnchor:hintCard.bottomAnchor constant:-16],
-    ]];
-
-    NSArray<NSDictionary *> *infos = @[
-        @{@"icon": @"music.note", @"title": @"音乐", @"desc": @"网易云、QQ 音乐、酷我分享链接可直接解析；也可在「音乐」页搜索播放与下载。"},
-        @{@"icon": @"folder", @"title": @"网盘", @"desc": @"支持夸克、UC、123、百度、115、139、迅雷等网盘，浏览目录后多选下载。"},
-        @{@"icon": @"play.rectangle", @"title": @"视频", @"desc": @"抖音、快手、微博、B站、小红书等平台，解析后按清晰度点击即下载。"},
-        @{@"icon": @"link", @"title": @"直链", @"desc": @"任意文件链接，自动探测文件名、大小与分片支持后按默认线程数下载。"},
-        @{@"icon": @"person.crop.circle", @"title": @"账号", @"desc": @"需要登录的平台在「账号」页登录，Cookie 只保存在本机钥匙串。"},
-        @{@"icon": @"gearshape", @"title": @"线程", @"desc": @"在「设置 › 下载 › 默认线程数」统一调整，所有下载都严格按你的设置执行。"},
-    ];
-    for (NSDictionary *info in infos) {
-        UIImageView *icon = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:info[@"icon"]]];
-        icon.translatesAutoresizingMaskIntoConstraints = NO;
-        icon.tintColor = YXAccentColor();
-        icon.contentMode = UIViewContentModeCenter;
-        [icon.widthAnchor constraintEqualToConstant:22].active = YES;
-        [icon.heightAnchor constraintEqualToConstant:22].active = YES;
-        UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:16 weight:UIImageSymbolWeightMedium];
-        icon.preferredSymbolConfiguration = cfg;
-
-        UILabel *t = [UILabel new];
-        t.text = info[@"title"];
-        t.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
-        t.textColor = [UIColor labelColor];
-
-        UILabel *d = [UILabel new];
-        d.text = info[@"desc"];
-        d.numberOfLines = 0;
-        d.font = [UIFont systemFontOfSize:13 weight:UIFontWeightRegular];
-        d.textColor = [UIColor secondaryLabelColor];
-
-        UIStackView *textStack = [UIStackView new];
-        textStack.axis = UILayoutConstraintAxisVertical;
-        textStack.spacing = 2;
-        [textStack addArrangedSubview:t];
-        [textStack addArrangedSubview:d];
-
-        UIStackView *row = [UIStackView new];
-        row.axis = UILayoutConstraintAxisHorizontal;
-        row.alignment = UIStackViewAlignmentTop;
-        row.spacing = 12;
-        [row addArrangedSubview:icon];
-        [row addArrangedSubview:textStack];
-        [infoStack addArrangedSubview:row];
-    }
+    UILabel *hint = [UILabel new];
+    hint.numberOfLines = 0;
+    hint.font = [UIFont preferredFontForTextStyle:UIFontTextStyleFootnote];
+    hint.textColor = [UIColor secondaryLabelColor];
+    hint.text = @"· 音乐：网易云 / QQ音乐 / 酷我 分享链接直接粘贴解析（单曲 / 歌单 / 专辑）；也可切到底部「音乐」页按歌名搜索（网易云 / QQ / 酷狗 / 酷我 / 咪咕）、在线播放与下载\n· 网盘：夸克 / UC / 123云盘 / 百度 / 115 / 光鸭 / 139 / 迅雷 / 蓝奏云 —— 打开分享后浏览目录、多选批量下载\n· 视频：抖音 / 快手 / 微博 / AcFun / B站 / 小红书 / Pixiv —— 解析后按清晰度点击即下载（B站登录后支持 DASH 高清分轨，自动合轨）\n· 任意文件直链：点「直链下载」，探测文件名 / 大小 / 是否支持分片后直接下载\n· 需要登录才能拿到完整内容的平台，到「账号」页登录（Cookie 只存本机钥匙串）\n· 默认线程数在「设置 › 下载 › 默认线程数」里统一设置（1 / 4 / 8 / 16 / 32），所有下载都按它执行";
+    [stack addArrangedSubview:hint];
 }
 
 - (UIButton *)smallButtonWithTitle:(NSString *)title action:(SEL)action {
