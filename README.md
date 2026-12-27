@@ -1,8 +1,16 @@
-# 随心下 · 纯 Objective-C 全功能版 v2.10.8（Linux 交叉编译直出未签名 IPA）
+# 随心下 · 纯 Objective-C 全功能版 v2.10.9（Linux 交叉编译直出未签名 IPA）
 
 > 源码仓库：https://github.com/a1016638017-crypto/SuiXinXia （公开仓库，AGPL-3.0-or-later；完整源码同时随安装包附带「随心下-ObjC版源码.zip」）
 >
-> 版本号：`CFBundleShortVersionString = 2.10.8`，`CFBundleVersion = 43`（定义在 `native/Info.plist`；App 内「设置 › 版本」直接读取 Info.plist 显示，不再写死）。以后升版本只改 `Info.plist` 这两个字段即可。
+> 版本号：`CFBundleShortVersionString = 2.10.9`，`CFBundleVersion = 44`（定义在 `native/Info.plist`；App 内「设置 › 版本」直接读取 Info.plist 显示，不再写死）。以后升版本只改 `Info.plist` 这两个字段即可。
+
+## v2.10.9 更新（云公告开发者管理）
+
+- 云公告页右上角新增「+」按钮；点击后弹出开发者身份验证流程：选择内容为开发者验证密钥的文本文件，App 把密钥发送到 GitHub 云端验证（校验密钥有效、属于开发者账号、可访问云公告仓库），不在本地保存密钥。
+- 验证通过后本次运行期间可新增云公告（填写标题、作者、时间、正文），也可在公告详情页右上角删除当前云公告；新增/删除均通过 GitHub Contents API 覆盖上传 `announcements.json`，立即生效。
+- 新增 `native/YXAnnouncementAdmin.h/.m`（云端验证与公告写入）和 `native/YXDeveloperAuth.h/.m`（文件选择与验证弹窗）；验证密钥为 GitHub PAT 文本文件，说明见根目录 `开发者验证密钥说明.md`。
+- 本版本为普通可选更新（`update.json` 默认 `force=false`、`minimum_version="0"`，不强制旧版本升级）。
+- 版本号 `2.10.9`（构建 `44`）。
 
 ## v2.10.8 更新（优化云公告刷新速度）
 

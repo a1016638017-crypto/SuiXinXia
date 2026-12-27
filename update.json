@@ -1,13 +1,13 @@
 {
-  "latest_version": "2.10.8",
+  "latest_version": "2.10.9",
   "minimum_version": "0",
   "force": false,
   "enabled": true,
   "download_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/latest",
-  "ipa_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/download/v2.10.8/SuiXinXia-v2.10.8-unsigned.ipa",
-  "ipa_name": "SuiXinXia-v2.10.8-unsigned.ipa",
-  "ipa_size": 924941,
-  "ipa_sha256": "79f013057129aba0ff5d84055d49c8e69c890f3378dca99eed61d8f332097059",
-  "release_notes": "修复云公告获取：改为按最新提交拉取，删除或修改公告后可立即看到最新内容，不再受 GitHub 原始地址缓存影响。",
+  "ipa_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/download/v2.10.9/SuiXinXia-v2.10.9-unsigned.ipa",
+  "ipa_name": "SuiXinXia-v2.10.9-unsigned.ipa",
+  "ipa_size": 945278,
+  "ipa_sha256": "7670a3c40a362acd20b636ddf6ad35a13612f846ded1879eacd524f07a30c758",
+  "release_notes": "云公告页新增开发者管理：右上角 + 验证开发者密钥后可新增公告，公告详情可删除当前公告；验证在云端进行，密钥不写入 App。",
   "published_at": "2026-12-27"
 }

@@ -25,6 +25,8 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)fetchAnnouncementsWithCompletion:(void (^)(NSArray<YXAnnouncement *> *items,
                                                    BOOL fromCache,
                                                    NSString * _Nullable errorMessage))completion;
+/// 用开发者刚上传成功的云端公告数据刷新内存/本地缓存，返回解析后的公告列表
+- (nullable NSArray<YXAnnouncement *> *)importCloudData:(NSData *)data;
 @end
 
 @interface YXAnnouncementsViewController : UIViewController

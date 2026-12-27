@@ -14,6 +14,8 @@
 
 #import "YXAnnouncements.h"
 #import "YXUI.h"
+#import "YXAnnouncementAdmin.h"
+#import "YXDeveloperAuth.h"
 
 static NSString *const kYXAnnouncementsURL =
     @"https://raw.githubusercontent.com/a1016638017-crypto/SuiXinXia/main/announcements.json";
@@ -188,6 +190,16 @@ static NSString *YXAnnFormatPublishedAt(NSString *raw) {
     return items ?: @[];
 }
 
+- (NSArray<YXAnnouncement *> *)importCloudData:(NSData *)data {
+    NSArray<YXAnnouncement *> *items = [self parseData:data];
+    if (!items) return nil;
+    NSString *path = [self cachePath];
+    if (path.length > 0 && data.length > 0) {
+        [data writeToFile:path atomically:YES];
+    }
+    return items;
+}
+
 - (void)fetchAnnouncementsWithCompletion:(void (^)(NSArray<YXAnnouncement *> *, BOOL, NSString * _Nullable))completion {
     if (!completion) return;
 
@@ -351,10 +363,172 @@ static NSString *YXAnnFormatPublishedAt(NSString *raw) {
 
 @end
 
+#pragma mark - 新增云公告编辑页
+
+@interface YXAnnouncementEditorViewController : UIViewController
+@property (nonatomic, copy) void (^onPublished)(NSData *updatedData);
+@property (nonatomic, strong) UITextField *titleField;
+@property (nonatomic, strong) UITextField *authorsField;
+@property (nonatomic, strong) UITextField *timeField;
+@property (nonatomic, strong) UITextView *bodyView;
+@end
+
+@implementation YXAnnouncementEditorViewController
+
+static NSArray<NSString *> *YXAnnounceEditorParseAuthors(NSString *raw) {
+    if (raw.length == 0) return @[];
+    NSArray<NSString *> *parts = [raw componentsSeparatedByCharactersInSet:
+        [NSCharacterSet characterSetWithCharactersInString:@",，、;；"]];
+    NSMutableArray<NSString *> *names = [NSMutableArray array];
+    for (NSString *p in parts) {
+        NSString *name = [p stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        if (name.length && ![names containsObject:name]) [names addObject:name];
+    }
+    return names.copy;
+}
+
+- (UIStackView *)groupWithLabel:(NSString *)labelText control:(UIView *)control {
+    UILabel *label = [UILabel new];
+    label.text = labelText;
+    label.font = [UIFont systemFontOfSize:13 weight:UIFontWeightMedium];
+    label.textColor = [UIColor secondaryLabelColor];
+    UIStackView *group = [[UIStackView alloc] initWithArrangedSubviews:@[label, control]];
+    group.axis = UILayoutConstraintAxisVertical;
+    group.alignment = UIStackViewAlignmentFill;
+    group.spacing = 6;
+    return group;
+}
+
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.title = @"新增云公告";
+    self.view.backgroundColor = [UIColor systemGroupedBackgroundColor];
+    self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
+
+    self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemCancel
+                                                                                           target:self
+                                                                                           action:@selector(onCancelTapped)];
+    UIBarButtonItem *publishItem = [[UIBarButtonItem alloc] initWithTitle:@"发布"
+                                                                    style:UIBarButtonItemStyleDone
+                                                                   target:self
+                                                                   action:@selector(onPublishTapped)];
+    publishItem.accessibilityLabel = @"发布公告";
+    self.navigationItem.rightBarButtonItem = publishItem;
+
+    UIScrollView *scroll = [UIScrollView new];
+    scroll.translatesAutoresizingMaskIntoConstraints = NO;
+    scroll.alwaysBounceVertical = YES;
+    [self.view addSubview:scroll];
+
+    UIStackView *form = [UIStackView new];
+    form.translatesAutoresizingMaskIntoConstraints = NO;
+    form.axis = UILayoutConstraintAxisVertical;
+    form.alignment = UIStackViewAlignmentFill;
+    form.spacing = 16;
+    [scroll addSubview:form];
+
+    self.titleField = [UITextField new];
+    self.titleField.borderStyle = UITextBorderStyleRoundedRect;
+    self.titleField.placeholder = @"公告标题";
+    self.titleField.font = [UIFont systemFontOfSize:16 weight:UIFontWeightRegular];
+    self.titleField.clearButtonMode = UITextFieldViewModeWhileEditing;
+    self.titleField.returnKeyType = UIReturnKeyNext;
+    [self.titleField.heightAnchor constraintEqualToConstant:44].active = YES;
+
+    self.authorsField = [UITextField new];
+    self.authorsField.borderStyle = UITextBorderStyleRoundedRect;
+    self.authorsField.placeholder = @"多名作者用逗号分隔，留空默认「随心下官方」";
+    self.authorsField.font = [UIFont systemFontOfSize:16 weight:UIFontWeightRegular];
+    self.authorsField.clearButtonMode = UITextFieldViewModeWhileEditing;
+    [self.authorsField.heightAnchor constraintEqualToConstant:44].active = YES;
+
+    self.timeField = [UITextField new];
+    self.timeField.borderStyle = UITextBorderStyleRoundedRect;
+    self.timeField.placeholder = @"留空自动使用发布时间，如 2026-12-27 18:00";
+    self.timeField.font = [UIFont systemFontOfSize:16 weight:UIFontWeightRegular];
+    self.timeField.clearButtonMode = UITextFieldViewModeWhileEditing;
+    [self.timeField.heightAnchor constraintEqualToConstant:44].active = YES;
+
+    self.bodyView = [UITextView new];
+    self.bodyView.font = [UIFont systemFontOfSize:16 weight:UIFontWeightRegular];
+    self.bodyView.backgroundColor = [UIColor secondarySystemGroupedBackgroundColor];
+    self.bodyView.textColor = [UIColor labelColor];
+    self.bodyView.layer.cornerRadius = 8;
+    self.bodyView.layer.cornerCurve = kCACornerCurveContinuous;
+    self.bodyView.layer.borderWidth = 0.5;
+    self.bodyView.layer.borderColor = [[UIColor separatorColor] colorWithAlphaComponent:0.6].CGColor;
+    self.bodyView.textContainerInset = UIEdgeInsetsMake(10, 8, 10, 8);
+    [self.bodyView.heightAnchor constraintEqualToConstant:200].active = YES;
+
+    [form addArrangedSubview:[self groupWithLabel:@"标题" control:self.titleField]];
+    [form addArrangedSubview:[self groupWithLabel:@"发布作者" control:self.authorsField]];
+    [form addArrangedSubview:[self groupWithLabel:@"时间" control:self.timeField]];
+    [form addArrangedSubview:[self groupWithLabel:@"正文" control:self.bodyView]];
+
+    [NSLayoutConstraint activateConstraints:@[
+        [scroll.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor],
+        [scroll.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
+        [scroll.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
+        [scroll.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
+        [form.topAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.topAnchor constant:16],
+        [form.leadingAnchor constraintEqualToAnchor:scroll.frameLayoutGuide.leadingAnchor constant:18],
+        [form.trailingAnchor constraintEqualToAnchor:scroll.frameLayoutGuide.trailingAnchor constant:-18],
+        [form.bottomAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.bottomAnchor constant:-24],
+    ]];
+}
+
+- (void)onCancelTapped {
+    [self dismissViewControllerAnimated:YES completion:nil];
+}
+
+- (void)showAlertWithTitle:(NSString *)title message:(NSString *)message {
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:title
+                                                                   message:message
+                                                            preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"好" style:UIAlertActionStyleDefault handler:nil]];
+    [self presentViewController:alert animated:YES completion:nil];
+}
+
+- (void)onPublishTapped {
+    NSString *title = [self.titleField.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    NSString *body = self.bodyView.text ?: @"";
+    if (title.length == 0) {
+        [self showAlertWithTitle:@"无法发布" message:@"请填写公告标题"];
+        return;
+    }
+    if ([body stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]].length == 0) {
+        [self showAlertWithTitle:@"无法发布" message:@"请填写公告正文"];
+        return;
+    }
+    NSArray<NSString *> *authors = YXAnnounceEditorParseAuthors(self.authorsField.text);
+    NSString *time = [self.timeField.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+
+    self.navigationItem.rightBarButtonItem.enabled = NO;
+    __weak typeof(self) weakSelf = self;
+    [[YXAnnouncementAdmin shared] addAnnouncementWithTitle:title
+                                                   authors:authors.count ? authors : nil
+                                                      time:time.length ? time : nil
+                                                      body:body
+                                                completion:^(BOOL success, NSData * _Nullable updatedData, NSString * _Nullable message) {
+        YXAnnouncementEditorViewController *strongSelf = weakSelf;
+        if (!strongSelf) return;
+        if (!success) {
+            strongSelf.navigationItem.rightBarButtonItem.enabled = YES;
+            [strongSelf showAlertWithTitle:@"发布失败" message:message ?: @"请稍后重试"];
+            return;
+        }
+        if (strongSelf.onPublished && updatedData) strongSelf.onPublished(updatedData);
+        [strongSelf dismissViewControllerAnimated:YES completion:nil];
+    }];
+}
+
+@end
+
 #pragma mark - 公告详情页
 
 @interface YXAnnouncementDetailViewController : UIViewController
 @property (nonatomic, strong) YXAnnouncement *announcement;
+@property (nonatomic, copy) void (^onDeleted)(NSData *updatedData);
 @end
 
 @implementation YXAnnouncementDetailViewController
@@ -364,6 +538,14 @@ static NSString *YXAnnFormatPublishedAt(NSString *raw) {
     self.title = @"公告详情";
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
     self.view.backgroundColor = [UIColor systemGroupedBackgroundColor];
+
+    UIBarButtonItem *deleteItem = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"trash"]
+                                                                    style:UIBarButtonItemStylePlain
+                                                                   target:self
+                                                                   action:@selector(onDeleteTapped)];
+    deleteItem.tintColor = [UIColor systemRedColor];
+    deleteItem.accessibilityLabel = @"删除当前云公告";
+    self.navigationItem.rightBarButtonItem = deleteItem;
 
     UIScrollView *scroll = [UIScrollView new];
     scroll.translatesAutoresizingMaskIntoConstraints = NO;
@@ -442,6 +624,65 @@ static NSString *YXAnnFormatPublishedAt(NSString *raw) {
     ]];
 }
 
+- (void)showAlertWithTitle:(NSString *)title message:(NSString *)message {
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:title
+                                                                   message:message
+                                                            preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"好" style:UIAlertActionStyleDefault handler:nil]];
+    [self presentViewController:alert animated:YES completion:nil];
+}
+
+- (void)onDeleteTapped {
+    __weak typeof(self) weakSelf = self;
+    [YXDeveloperAuth verifyFromViewController:self completion:^(BOOL success, NSString * _Nullable message) {
+        YXAnnouncementDetailViewController *strongSelf = weakSelf;
+        if (!strongSelf) return;
+        if (!success) {
+            NSString *msg = message ?: @"";
+            if ([msg isEqualToString:@"已取消开发者验证"] || [msg isEqualToString:@"正在验证开发者身份"]) return;
+            [strongSelf showAlertWithTitle:@"验证失败" message:msg.length ? msg : @"请重试验证"];
+            return;
+        }
+        [strongSelf confirmDeleteCurrentAnnouncement];
+    }];
+}
+
+- (void)confirmDeleteCurrentAnnouncement {
+    NSString *title = self.announcement.title.length ? self.announcement.title : @"当前公告";
+    UIAlertController *confirm = [UIAlertController alertControllerWithTitle:@"删除云公告"
+                                                                     message:[NSString stringWithFormat:@"确定删除「%@」吗？删除后无法恢复。", title]
+                                                              preferredStyle:UIAlertControllerStyleAlert];
+    __weak typeof(self) weakSelf = self;
+    [confirm addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+    [confirm addAction:[UIAlertAction actionWithTitle:@"删除" style:UIAlertActionStyleDestructive handler:^(UIAlertAction * _Nonnull action) {
+        [weakSelf performDeleteCurrentAnnouncement];
+    }]];
+    [self presentViewController:confirm animated:YES completion:nil];
+}
+
+- (void)performDeleteCurrentAnnouncement {
+    NSString *announcementId = self.announcement.announcementId;
+    __weak typeof(self) weakSelf = self;
+    [[YXAnnouncementAdmin shared] deleteAnnouncementWithId:announcementId
+                                                completion:^(BOOL success, NSData * _Nullable updatedData, NSString * _Nullable message) {
+        YXAnnouncementDetailViewController *strongSelf = weakSelf;
+        if (!strongSelf) return;
+        if (!success) {
+            [strongSelf showAlertWithTitle:@"删除失败" message:message ?: @"请稍后重试"];
+            return;
+        }
+        if (strongSelf.onDeleted && updatedData) strongSelf.onDeleted(updatedData);
+        UIAlertController *done = [UIAlertController alertControllerWithTitle:@"已删除"
+                                                                       message:@"这条云公告已从云端删除。"
+                                                                preferredStyle:UIAlertControllerStyleAlert];
+        __weak typeof(strongSelf) weakDoneSelf = strongSelf;
+        [done addAction:[UIAlertAction actionWithTitle:@"好" style:UIAlertActionStyleDefault handler:^(UIAlertAction * _Nonnull action) {
+            [weakDoneSelf.navigationController popViewControllerAnimated:YES];
+        }]];
+        [strongSelf presentViewController:done animated:YES completion:nil];
+    }];
+}
+
 @end
 
 #pragma mark - 云公告列表页
@@ -484,10 +725,60 @@ static NSString *YXAnnFormatPublishedAt(NSString *raw) {
     [self.refreshControl addTarget:self action:@selector(onRefreshPulled) forControlEvents:UIControlEventValueChanged];
     [self.tableView addSubview:self.refreshControl];
 
+    UIBarButtonItem *addItem = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"plus"]
+                                                                 style:UIBarButtonItemStylePlain
+                                                                target:self
+                                                                action:@selector(onAddTapped)];
+    addItem.accessibilityLabel = @"新增云公告";
+    self.navigationItem.rightBarButtonItem = addItem;
+
     // 先用缓存秒开，再请求云端最新公告
     self.items = [[YXAnnouncementsManager shared] cachedAnnouncements];
     [self reloadAndUpdateBackground];
     [self loadFromCloudAnimated:NO];
+}
+
+- (void)showAlertWithTitle:(NSString *)title message:(NSString *)message {
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:title
+                                                                   message:message
+                                                            preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"好" style:UIAlertActionStyleDefault handler:nil]];
+    [self presentViewController:alert animated:YES completion:nil];
+}
+
+- (void)onAddTapped {
+    __weak typeof(self) weakSelf = self;
+    [YXDeveloperAuth verifyFromViewController:self completion:^(BOOL success, NSString * _Nullable message) {
+        YXAnnouncementsViewController *strongSelf = weakSelf;
+        if (!strongSelf) return;
+        if (!success) {
+            NSString *msg = message ?: @"";
+            if ([msg isEqualToString:@"已取消开发者验证"] || [msg isEqualToString:@"正在验证开发者身份"]) return;
+            [strongSelf showAlertWithTitle:@"验证失败" message:msg.length ? msg : @"请重试验证"];
+            return;
+        }
+        [strongSelf presentAnnouncementEditor];
+    }];
+}
+
+- (void)presentAnnouncementEditor {
+    YXAnnouncementEditorViewController *editor = [YXAnnouncementEditorViewController new];
+    __weak typeof(self) weakSelf = self;
+    editor.onPublished = ^(NSData *updatedData) {
+        YXAnnouncementsViewController *strongSelf = weakSelf;
+        if (!strongSelf) return;
+        NSArray<YXAnnouncement *> *items = [[YXAnnouncementsManager shared] importCloudData:updatedData];
+        if (items) {
+            strongSelf.items = items;
+            strongSelf.loadError = nil;
+            [strongSelf reloadAndUpdateBackground];
+        } else {
+            [strongSelf loadFromCloudAnimated:NO];
+        }
+    };
+    UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:editor];
+    nav.modalPresentationStyle = UIModalPresentationPageSheet;
+    [self presentViewController:nav animated:YES completion:nil];
 }
 
 - (void)viewWillAppear:(BOOL)animated {
@@ -618,6 +909,19 @@ static NSString *YXAnnFormatPublishedAt(NSString *raw) {
     if (indexPath.row < 0 || indexPath.row >= (NSInteger)self.items.count) return;
     YXAnnouncementDetailViewController *vc = [YXAnnouncementDetailViewController new];
     vc.announcement = self.items[(NSUInteger)indexPath.row];
+    __weak typeof(self) weakSelf = self;
+    vc.onDeleted = ^(NSData *updatedData) {
+        YXAnnouncementsViewController *strongSelf = weakSelf;
+        if (!strongSelf) return;
+        NSArray<YXAnnouncement *> *items = [[YXAnnouncementsManager shared] importCloudData:updatedData];
+        if (items) {
+            strongSelf.items = items;
+            strongSelf.loadError = nil;
+            [strongSelf reloadAndUpdateBackground];
+        } else {
+            [strongSelf loadFromCloudAnimated:NO];
+        }
+    };
     [self.navigationController pushViewController:vc animated:YES];
 }
 
