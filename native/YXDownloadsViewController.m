@@ -22,36 +22,36 @@
     self = [super initWithStyle:style reuseIdentifier:reuseIdentifier];
     if (self) {
         self.selectionStyle = UITableViewCellSelectionStyleDefault;
+
         self.nameLabel = [UILabel new];
-        self.nameLabel.translatesAutoresizingMaskIntoConstraints = NO;
         self.nameLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
         self.nameLabel.numberOfLines = 2;
         self.nameLabel.textColor = [UIColor labelColor];
-        [self.contentView addSubview:self.nameLabel];
 
         self.progressBar = [UIProgressView new];
-        self.progressBar.translatesAutoresizingMaskIntoConstraints = NO;
         self.progressBar.progressTintColor = YXAccentColor();
-        [self.contentView addSubview:self.progressBar];
+        [self.progressBar.heightAnchor constraintEqualToConstant:4].active = YES;
 
         self.statusLabel = [UILabel new];
-        self.statusLabel.translatesAutoresizingMaskIntoConstraints = NO;
-        self.statusLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleCaption1];
+        self.statusLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleSubheadline];
         self.statusLabel.textColor = [UIColor secondaryLabelColor];
         self.statusLabel.numberOfLines = 2;
-        [self.contentView addSubview:self.statusLabel];
 
+        // 用纵向 StackView 排版：已完成时进度条隐藏会自动收起，文字整体上下居中，不再固定 92 高度导致偏上
+        UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:@[self.nameLabel, self.progressBar, self.statusLabel]];
+        stack.translatesAutoresizingMaskIntoConstraints = NO;
+        stack.axis = UILayoutConstraintAxisVertical;
+        stack.alignment = UIStackViewAlignmentFill;
+        stack.spacing = 8;
+        [stack setCustomSpacing:6 afterView:self.nameLabel];
+        [self.contentView addSubview:stack];
+
+        UILayoutGuide *margins = self.contentView.layoutMarginsGuide;
         [NSLayoutConstraint activateConstraints:@[
-            [self.nameLabel.topAnchor constraintEqualToAnchor:self.contentView.topAnchor constant:10],
-            [self.nameLabel.leadingAnchor constraintEqualToAnchor:self.contentView.layoutMarginsGuide.leadingAnchor],
-            [self.nameLabel.trailingAnchor constraintEqualToAnchor:self.contentView.layoutMarginsGuide.trailingAnchor],
-            [self.progressBar.topAnchor constraintEqualToAnchor:self.nameLabel.bottomAnchor constant:7],
-            [self.progressBar.leadingAnchor constraintEqualToAnchor:self.nameLabel.leadingAnchor],
-            [self.progressBar.trailingAnchor constraintEqualToAnchor:self.nameLabel.trailingAnchor],
-            [self.statusLabel.topAnchor constraintEqualToAnchor:self.progressBar.bottomAnchor constant:6],
-            [self.statusLabel.leadingAnchor constraintEqualToAnchor:self.nameLabel.leadingAnchor],
-            [self.statusLabel.trailingAnchor constraintEqualToAnchor:self.nameLabel.trailingAnchor],
-            [self.statusLabel.bottomAnchor constraintLessThanOrEqualToAnchor:self.contentView.bottomAnchor constant:-8],
+            [stack.topAnchor constraintEqualToAnchor:self.contentView.topAnchor constant:14],
+            [stack.leadingAnchor constraintEqualToAnchor:margins.leadingAnchor],
+            [stack.trailingAnchor constraintEqualToAnchor:margins.trailingAnchor],
+            [stack.bottomAnchor constraintEqualToAnchor:self.contentView.bottomAnchor constant:-14],
         ]];
     }
     return self;
@@ -113,7 +113,8 @@
     [super viewDidLoad];
     self.title = @"下载";
     self.tableView = [[UITableView alloc] initWithFrame:CGRectZero style:UITableViewStyleInsetGrouped];
-    self.tableView.rowHeight = 92;
+    self.tableView.rowHeight = UITableViewAutomaticDimension;
+    self.tableView.estimatedRowHeight = 68;
     [self.tableView registerClass:[YXDownloadCell class] forCellReuseIdentifier:@"task"];
     [YXDownloadManager shared].delegate = self;
 

@@ -1,13 +1,18 @@
-# 随心下 · 纯 Objective-C 全功能版 v2.9.0（Linux 交叉编译直出未签名 IPA）
+# 随心下 · 纯 Objective-C 全功能版 v2.9.1（Linux 交叉编译直出未签名 IPA）
 
 > 源码仓库：https://github.com/a1016638017-crypto/SuiXinXia （公开仓库，AGPL-3.0-or-later；完整源码同时随安装包附带「随心下-ObjC版源码.zip」）
 >
-> 版本号：`CFBundleShortVersionString = 2.9.0`，`CFBundleVersion = 29`（定义在 `native/Info.plist`；App 内「设置 › 版本」直接读取 Info.plist 显示，不再写死）。以后升版本只改 `Info.plist` 这两个字段即可。
+> 版本号：`CFBundleShortVersionString = 2.9.1`，`CFBundleVersion = 30`（定义在 `native/Info.plist`；App 内「设置 › 版本」直接读取 Info.plist 显示，不再写死）。以后升版本只改 `Info.plist` 这两个字段即可。
 
 ## v2.8.7 更新（宝贝回家开屏 5 秒自动跳过）
 
 - 开屏公益广告按来源区分停留时长：全国文明库海报仍为 3 秒自动跳过，宝贝回家公益寻亲全屏页改为 5 秒自动跳过（右上角「跳过 N」倒计时同步显示 5 秒，点按钮仍可立即跳过）。
 - 版本号 `2.8.7`（构建 `25`）。
+
+## v2.9.1 更新（修复下载记录卡片文字偏上）
+
+- 下载页任务卡片改为纵向 UIStackView + 自适应行高：已完成状态隐藏进度条后自动收起，不再保留固定 92 高度造成的底部大留白/文字整体偏上；完成态标题与状态行垂直居中，间距更舒适。
+- 版本号 `2.9.1`（构建 `30`）。
 
 ## v2.9.0 更新（GitHub 云端更新检查）
 
