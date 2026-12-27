@@ -430,7 +430,7 @@ NSInteger YXDefaultDownloadThreads(void) {
     t.headers = safeHeaders;
     t.audioHeaders = @{};
     t.source = source.length ? source : @"HLS";
-    t.threads = MIN(MAX(threads, 1), 8);
+    t.threads = MIN(MAX(threads, 1), 32);
     t.kind = YXTaskKindHLS;
     t.stage = 0;
     t.totalBytes = 0;
@@ -450,7 +450,7 @@ NSInteger YXDefaultDownloadThreads(void) {
     NSString *taskId = task.taskId;
     NSString *urlString = task.urlString;
     NSDictionary *headers = task.headers;
-    NSInteger threads = MIN(MAX(task.threads, 1), 8);
+    NSInteger threads = MIN(MAX(task.threads, 1), 32);
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_DEFAULT, 0), ^{
         [self runHlsTaskId:taskId dir:dir urlString:urlString headers:headers threads:threads];
     });
@@ -596,7 +596,7 @@ NSInteger YXDefaultDownloadThreads(void) {
     NSString *urlString = isAudioStage ? task.audioURLString : task.urlString;
     NSDictionary<NSString *, NSString *> *headers = isAudioStage ? task.audioHeaders : task.headers;
     long long stageTotal = isAudioStage ? task.audioSize : task.totalBytes;
-    NSInteger threads = isAudioStage ? 1 : MIN(MAX(task.threads, 1), 32);
+    NSInteger threads = MIN(MAX(task.threads, 1), 32);
     NSString *key = [self keyForTaskId:task.taskId stage:stage];
 
     NSURL *url = [NSURL URLWithString:urlString ?: @""];

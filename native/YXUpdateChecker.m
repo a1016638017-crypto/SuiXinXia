@@ -34,6 +34,8 @@ static const NSTimeInterval kYXAutoCheckCooldown      = 5.0;
 @property (nonatomic, assign) BOOL presenting;
 @property (nonatomic, assign) NSTimeInterval lastAutoCheckTime;
 @property (nonatomic, assign) BOOL finishObserverRegistered;
+@property (nonatomic, weak) UIAlertController *visibleAlert;
+@property (nonatomic, assign) BOOL waitingForHost;
 @end
 
 @implementation YXUpdateChecker
@@ -273,8 +275,30 @@ static const NSTimeInterval kYXAutoCheckCooldown      = 5.0;
 }
 
 - (void)presentAlertWithInfo:(NSDictionary *)info force:(BOOL)force current:(NSString *)current {
-    UIViewController *top = [self topViewController];
-    if (!top || self.presenting) return;
+    // 正在展示同一个更新弹窗时直接跳过；如果弹窗已随父页面被系统收起，则重置状态避免以后再也弹不出来
+    if (self.presenting) {
+        if (self.visibleAlert && self.visibleAlert.presentingViewController != nil) return;
+        self.presenting = NO;
+        self.visibleAlert = nil;
+    }
+
+    // 开屏公益广告、用户协议等全屏页面还在展示时，不能把更新弹窗叠在它们上面：
+    // 否则开屏倒计时结束 dismiss 时会把上层更新弹窗一起带走（表现为过几秒自动消失）。
+    // 这里等根视图没有 presentedViewController 后再弹，弹窗挂在主 TabBar 上，不会随开屏一起关闭。
+    UIViewController *host = [self hostControllerForPresentation];
+    if (!host) {
+        if (self.waitingForHost) return;
+        self.waitingForHost = YES;
+        __weak typeof(self) weakSelf = self;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)),
+                       dispatch_get_main_queue(), ^{
+            __strong typeof(weakSelf) strongSelf = weakSelf;
+            if (!strongSelf) return;
+            strongSelf.waitingForHost = NO;
+            [strongSelf presentAlertWithInfo:info force:force current:current];
+        });
+        return;
+    }
 
     NSString *latest = [info[@"latest_version"] isKindOfClass:NSString.class] ? info[@"latest_version"] : @"";
     NSString *notes  = [info[@"release_notes"] isKindOfClass:NSString.class] ? info[@"release_notes"] : @"";
@@ -293,6 +317,7 @@ static const NSTimeInterval kYXAutoCheckCooldown      = 5.0;
                                               style:UIAlertActionStyleDefault
                                             handler:^(UIAlertAction * _Nonnull action) {
         weakSelf.presenting = NO;
+        weakSelf.visibleAlert = nil;
         // 等当前弹窗完全收起后再继续，避免「Presenting view controller」警告
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)),
                        dispatch_get_main_queue(), ^{
@@ -305,14 +330,39 @@ static const NSTimeInterval kYXAutoCheckCooldown      = 5.0;
                                                   style:UIAlertActionStyleCancel
                                                 handler:^(UIAlertAction * _Nonnull action) {
             weakSelf.presenting = NO;
+            weakSelf.visibleAlert = nil;
         }]];
     }
 
     self.presenting = YES;
-    [top presentViewController:alert animated:YES completion:nil];
+    self.visibleAlert = alert;
+    [host presentViewController:alert animated:YES completion:nil];
 }
 
-#pragma mark - 应用内下载更新包（GitHub Release 附件直链 → 多线程下载器）
+/// 只在根控制器没有任何模态页面时返回可承载弹窗的控制器（主 TabBar 当前选中页），
+/// 避免把更新弹窗挂在开屏广告 / 用户协议等临时全屏页上被一起 dismiss。
+- (UIViewController *)hostControllerForPresentation {
+    UIWindow *keyWindow = nil;
+    for (UIWindow *w in UIApplication.sharedApplication.windows) {
+        if (w.isKeyWindow) { keyWindow = w; break; }
+    }
+    UIViewController *root = keyWindow.rootViewController;
+    if (!root) return nil;
+    if (root.presentedViewController != nil) return nil;
+    if ([root isKindOfClass:UITabBarController.class]) {
+        UIViewController *selected = ((UITabBarController *)root).selectedViewController;
+        if ([selected isKindOfClass:UINavigationController.class]) {
+            UINavigationController *nav = (UINavigationController *)selected;
+            return nav.topViewController ?: nav;
+        }
+        return selected ?: root;
+    }
+    if ([root isKindOfClass:UINavigationController.class]) {
+        UINavigationController *nav = (UINavigationController *)root;
+        return nav.topViewController ?: nav;
+    }
+    return root;
+}
 
 - (void)startUpdateDownloadWithInfo:(NSDictionary *)info {
     NSString *ipaURLStr = [info[@"ipa_url"] isKindOfClass:NSString.class] ? info[@"ipa_url"] : @"";
@@ -416,7 +466,7 @@ static const NSTimeInterval kYXAutoCheckCooldown      = 5.0;
                 [[NSUserDefaults standardUserDefaults] setObject:map forKey:kYXPendingHashesKey];
             }
 
-            NSInteger threads = acceptsRanges ? MIN(MAX(YXDefaultDownloadThreads(), 1), 8) : 1;
+            NSInteger threads = acceptsRanges ? YXDefaultDownloadThreads() : 1;
             [selfRef ensureFinishObserver];
             UIViewController *downloadsVC = [selfRef switchToDownloadsTab];
             YXTask *task = [[YXDownloadManager shared] startTaskWithURL:ipaURLStr

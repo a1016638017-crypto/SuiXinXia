@@ -1,8 +1,15 @@
-# 随心下 · 纯 Objective-C 全功能版 v2.9.4（Linux 交叉编译直出未签名 IPA）
+# 随心下 · 纯 Objective-C 全功能版 v2.9.5（Linux 交叉编译直出未签名 IPA）
 
 > 源码仓库：https://github.com/a1016638017-crypto/SuiXinXia （公开仓库，AGPL-3.0-or-later；完整源码同时随安装包附带「随心下-ObjC版源码.zip」）
 >
-> 版本号：`CFBundleShortVersionString = 2.9.4`，`CFBundleVersion = 33`（定义在 `native/Info.plist`；App 内「设置 › 版本」直接读取 Info.plist 显示，不再写死）。以后升版本只改 `Info.plist` 这两个字段即可。
+> 版本号：`CFBundleShortVersionString = 2.9.5`，`CFBundleVersion = 34`（定义在 `native/Info.plist`；App 内「设置 › 版本」直接读取 Info.plist 显示，不再写死）。以后升版本只改 `Info.plist` 这两个字段即可。
+
+## v2.9.5 更新（所有下载严格按用户线程数 + 修复更新弹窗自动消失）
+
+- 应用内更新下载不再自行限制为 8 线程，严格使用「设置 › 下载 › 默认线程数」里用户选择的线程数：选 8 就走 8 线程，选 32 就走 32 线程（分片数仍按文件大小自动适配）。
+- HLS 流下载、DASH 音轨同样移除 8 线程 / 单线程限制，统一遵循默认线程数设置（最高 32 线程）；直链 / 网盘 / 视频结果 / yt-dlp / 音乐 / 应用更新全部走同一个用户默认线程数。
+- 修复启动更新弹窗过几秒自动消失：开屏公益广告 / 用户协议展示期间不再把更新弹窗叠在它们上面，改为等全屏页面关闭后再把弹窗挂在主界面上，并修复弹窗状态残留导致后续不再弹出的问题。
+- 版本号 `2.9.5`（构建 `34`）。
 
 ## v2.9.4 更新（开屏文明网海报完整显示）
 
@@ -22,7 +29,7 @@
 
 ## v2.9.2 更新（应用内下载更新包、QQ 音乐搜索修复与卡片排版）
 
-- 弹窗「立即更新」改为**应用内下载**：版本清单 `update.json` 新增 `ipa_url`（GitHub Release 附件直链）、`ipa_name`、`ipa_size`、`ipa_sha256` 四个字段；点「立即更新」后先探测直链大小与 Range 支持，再交给 App 内置多线程下载引擎（`YXDownloadManager`，默认线程数最多 8 线程），并自动切到「下载」页显示进度，不再跳浏览器、不需要登录 GitHub。清单缺少 `ipa_url` 时会匿名请求 GitHub Releases API 解析附件直链兜底。
+- 弹窗「立即更新」改为**应用内下载**：版本清单 `update.json` 新增 `ipa_url`（GitHub Release 附件直链）、`ipa_name`、`ipa_size`、`ipa_sha256` 四个字段；点「立即更新」后先探测直链大小与 Range 支持，再交给 App 内置多线程下载引擎（`YXDownloadManager`，严格按设置里的默认线程数），并自动切到「下载」页显示进度，不再跳浏览器、不需要登录 GitHub。清单缺少 `ipa_url` 时会匿名请求 GitHub Releases API 解析附件直链兜底。
 - 下载完成后自动校验 SHA-256（`ipa_sha256`）：不一致立即删除并提示校验失败；校验通过（或清单未提供哈希）提示去「下载」页点该任务，用签名工具（ESign / SideStore / AltStore 等）安装。
 - 修复 QQ 音乐搜索：旧 `client_search_cp` 接口已返回 HTTP 500，改用官方 `musicu.fcg` 的 `DoSearchForQQMusicMobile` 接口（每次请求随机 QIMEI36），并加 `smartbox_new.fcg` 兜底；不再卡 5–6 秒后弹红色 HTTP 500。
 - 下载记录卡片改为严格上下等距居中的自适应布局：已完成时进度条高度归零，文字上下留白一致，不再偏上。
