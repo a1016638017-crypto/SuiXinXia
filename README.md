@@ -1,8 +1,16 @@
-# 随心下 · 纯 Objective-C 全功能版 v2.15.2（Linux 交叉编译直出未签名 IPA）
+# 随心下 · 纯 Objective-C 全功能版 v2.15.3（Linux 交叉编译直出未签名 IPA）
 
 > 源码仓库：https://github.com/a1016638017-crypto/SuiXinXia （公开仓库，AGPL-3.0-or-later；完整源码同时随安装包附带「随心下-ObjC版源码.zip」）
 >
-> 版本号：`CFBundleShortVersionString = 2.15.2`，`CFBundleVersion = 52`（定义在 `native/Info.plist`；App 内「设置 › 版本」直接读取 Info.plist 显示，不再写死）。以后升版本只改 `Info.plist` 这两个字段即可。
+> 版本号：`CFBundleShortVersionString = 2.15.3`，`CFBundleVersion = 53`（定义在 `native/Info.plist`；App 内「设置 › 版本」直接读取 Info.plist 显示，不再写死）。以后升版本只改 `Info.plist` 这两个字段即可。
+
+## v2.15.3 更新（修复开屏文明网海报总是重复旧图）
+
+- 根因：中国文明网图片地址会从 HTTPS 302 跳转到 HTTP，v2.15.0 收紧 ATS 后图片请求被系统拦截，三次随机候选全部失败后回退到旧缓存 `last_poster.img`，所以每次刷新都显示同一张旧海报。
+- 修复：为中国文明网 `wenming.cn`（含子域名）增加定向 ATS HTTP 例外，不放开全局 HTTP；候选失败时仍可回退缓存。
+- 优化随机：按海报标题/系列等概率抽取（共 75 个系列，不再被某个多图系列拉高概率），并排除上一次展示的系列；一次随机 4 个不同系列作为候选，成功后记录最后展示的图片/系列。
+- 隐私政策补充中国文明网海报图片请求及 HTTP 跳转说明。
+- 版本号 `2.15.3`（构建 `53`）。
 
 ## v2.15.2 更新（网盘提取码记录、登录页缩放修复、123 云盘网页登录）
 

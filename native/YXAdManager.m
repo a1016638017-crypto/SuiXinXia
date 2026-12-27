@@ -20,6 +20,7 @@ static inline NSString *YXAdTokenString(void) { return @""; }
 static NSString *const kYXKeyAdEnabled = @"gyggAdEnabled";
 static NSString *const kYXKeySplashIndex = @"gyggSplashIndex";
 static NSString *const kYXKeyLastApiCall = @"gyggLastBaobeiApiCall";
+static NSString *const kYXKeyLastPosterURL = @"gyggLastPosterURL";
 static NSString *const kYXAdUserAgent = @"Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1";
 static NSString *const kYXBaobeiAPI = @"https://api.istero.com/resource/v1/baby/come/home";
 static NSTimeInterval const kYXAdPosterSeconds = 3.0;
@@ -105,6 +106,11 @@ static void YXAdTryCandidate(NSArray<NSURL *> *candidates, NSUInteger index, NSD
     NSURLSessionDataTask *task = [[NSURLSession sharedSession] dataTaskWithRequest:YXAdRequestWithURL(url) completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
         if (!error && data.length > 0 && YXAdImageFromData(data) != nil) {
             [data writeToFile:YXAdCachePath() atomically:YES];
+            NSString *urlString = url.absoluteString ?: @"";
+            if (urlString.length) {
+                [[NSUserDefaults standardUserDefaults] setObject:urlString forKey:kYXKeyLastPosterURL];
+                [[NSUserDefaults standardUserDefaults] synchronize];
+            }
             dispatch_async(dispatch_get_main_queue(), ^{ done(data); });
             return;
         }
@@ -120,19 +126,50 @@ static void YXAdLoadAdImage(void (^done)(NSData * _Nullable data)) {
     NSArray<NSDictionary *> *posters = YXAdBundledPosters();
     if (posters.count == 0) { dispatch_async(dispatch_get_main_queue(), ^{ done(cached); }); return; }
 
-    NSMutableArray<NSNumber *> *order = [NSMutableArray arrayWithCapacity:posters.count];
-    for (NSUInteger i = 0; i < posters.count; i++) [order addObject:@(i)];
-    NSUInteger pickCount = MIN((NSUInteger)3, posters.count);
-    for (NSUInteger i = 0; i < pickCount; i++) {
-        NSUInteger j = i + arc4random_uniform((uint32_t)(posters.count - i));
-        [order exchangeObjectAtIndex:i withObjectAtIndex:j];
+    NSString *lastURL = [[NSUserDefaults standardUserDefaults] stringForKey:kYXKeyLastPosterURL] ?: @"";
+    NSString *lastTitle = @"";
+    if (lastURL.length) {
+        for (NSDictionary *poster in posters) {
+            if ([poster[@"img"] isEqual:lastURL]) { lastTitle = poster[@"title"] ?: @""; break; }
+        }
     }
+
+    // 按标题/系列分组后等概率抽取，避免某组图片数量多就被反复抽中；再排除上一次展示的系列
+    NSMutableDictionary<NSString *, NSMutableArray<NSDictionary *> *> *groups = [NSMutableDictionary dictionary];
+    for (NSDictionary *poster in posters) {
+        NSString *title = [poster[@"title"] isKindOfClass:[NSString class]] ? poster[@"title"] : @"";
+        NSString *key = title.length ? title : (poster[@"img"] ?: @"");
+        if (key.length == 0) continue;
+        NSMutableArray *arr = groups[key];
+        if (!arr) { arr = [NSMutableArray array]; groups[key] = arr; }
+        [arr addObject:poster];
+    }
+    NSMutableArray<NSString *> *keys = [[groups allKeys] mutableCopy];
+    if (keys.count > 1 && lastTitle.length) [keys removeObject:lastTitle];
+    if (keys.count == 0) keys = [[groups allKeys] mutableCopy];
+    // Fisher-Yates 洗牌
+    for (NSUInteger i = keys.count; i > 1; i--) {
+        NSUInteger j = arc4random_uniform((uint32_t)i);
+        [keys exchangeObjectAtIndex:(i - 1) withObjectAtIndex:j];
+    }
+
     NSMutableArray<NSURL *> *candidates = [NSMutableArray array];
-    for (NSUInteger i = 0; i < pickCount; i++) {
-        NSDictionary *poster = posters[order[i].unsignedIntegerValue];
+    NSUInteger pickGroups = MIN((NSUInteger)4, keys.count);
+    for (NSUInteger i = 0; i < pickGroups; i++) {
+        NSArray<NSDictionary *> *group = groups[keys[i]];
+        if (group.count == 0) continue;
+        NSMutableArray<NSDictionary *> *eligible = [group mutableCopy];
+        if (eligible.count > 1 && lastURL.length) {
+            [eligible filterUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSDictionary *poster, NSDictionary *bindings) {
+                return ![poster[@"img"] isEqual:lastURL];
+            }]];
+        }
+        if (eligible.count == 0) eligible = [group mutableCopy];
+        NSDictionary *poster = eligible[arc4random_uniform((uint32_t)eligible.count)];
         NSURL *u = [NSURL URLWithString:poster[@"img"]];
-        if (u) [candidates addObject:u];
+        if (u && ![candidates containsObject:u]) [candidates addObject:u];
     }
+    if (candidates.count == 0) { dispatch_async(dispatch_get_main_queue(), ^{ done(cached); }); return; }
     YXAdTryCandidate(candidates, 0, cached, done);
 }
 

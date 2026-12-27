@@ -1,13 +1,13 @@
 {
-  "latest_version": "2.15.2",
+  "latest_version": "2.15.3",
   "minimum_version": "0",
   "force": false,
   "enabled": true,
   "download_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/latest",
-  "ipa_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/download/v2.15.2/SuiXinXia-v2.15.2-unsigned.ipa",
-  "ipa_name": "SuiXinXia-v2.15.2-unsigned.ipa",
-  "ipa_size": 999487,
-  "ipa_sha256": "0a6e5813c683ac7eef1648643e988f1e0f60012d41c78023fb2c95b81190eac8",
-  "release_notes": "解析历史记录手动输入的网盘提取码；修复百度/迅雷等网页登录页缩放导致看不到或点不到登录按钮；123 云盘改为网页登录（支持手机号验证码）。",
+  "ipa_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/download/v2.15.3/SuiXinXia-v2.15.3-unsigned.ipa",
+  "ipa_name": "SuiXinXia-v2.15.3-unsigned.ipa",
+  "ipa_size": 1001078,
+  "ipa_sha256": "14f38b8f1f68eca6a5711438320af020862103948200f52600616981ace26476",
+  "release_notes": "修复开屏文明网海报总是显示同一张旧图：为中国文明网增加定向 HTTP 例外并优化随机逻辑，隐私政策同步补充说明。",
   "published_at": "2026-12-27"
 }
