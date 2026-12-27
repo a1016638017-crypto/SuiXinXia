@@ -17,9 +17,9 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>2.17.0</string>
+	<string>2.18.0</string>
 	<key>CFBundleVersion</key>
-	<string>55</string>
+	<string>56</string>
 	<key>MinimumOSVersion</key>
 	<string>15.0</string>
 	<key>LSRequiresIPhoneOS</key>
@@ -36,6 +36,8 @@
 	<dict/>
 	<key>UIRequiresFullScreen</key>
 	<true/>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>用于从相册选择图片设置账号头像（仅在主动更换头像时读取所选图片）</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>用于将你下载的视频、图片、动图及赞赏码保存到系统相册（仅添加，不读取相册；可在 App 的「设置 › 下载」里关闭默认保存）</string>
 	<key>UIBackgroundModes</key>

@@ -33,9 +33,13 @@ extern NSString *const YXUserAccountDidChangeNotification;
 @property (nonatomic, assign, readonly) BOOL canManageAnnouncements;
 /// 云公告删除权限：仅一级权限可用
 @property (nonatomic, assign, readonly) BOOL canDeleteAnnouncements;
+/// 高级管理权限（管理二级账号）：仅一级权限可用
+@property (nonatomic, assign, readonly) BOOL canManageAccounts;
 @property (nonatomic, copy, readonly, nullable) NSString *username;
 @property (nonatomic, copy, readonly, nullable) NSString *displayName;
 @property (nonatomic, copy, readonly, nullable) NSString *role;   // admin / level2 / level3
+/// 当前账号头像（Base64 编码的压缩图片，可为空）
+@property (nonatomic, copy, readonly, nullable) NSString *avatarBase64;
 @property (nonatomic, copy, readonly, nullable) NSString *token;  // 仅一级 / 二级账号可用，内存中保存
 @property (nonatomic, copy, readonly, nullable) NSString *sessionID;
 
@@ -45,6 +49,44 @@ extern NSString *const YXUserAccountDidChangeNotification;
 - (void)loginWithUsername:(NSString *)username
                  password:(NSString *)password
                completion:(void (^)(BOOL success, NSString * _Nullable message))completion;
+
+#pragma mark - 格式校验
+
+/// 校验用户名格式，合法返回 nil，否则返回提示文案
++ (nullable NSString *)validationMessageForUsername:(NSString *)username;
+/// 校验密码格式（超过 9 位，含数字、大写、小写、特殊符号），合法返回 nil
++ (nullable NSString *)validationMessageForPassword:(NSString *)password;
+
+#pragma mark - 个人资料（全部登录账号可用）
+
+/// 修改当前登录账号的用户名 / 密码 / 头像（newPassword 为空表示不修改密码；avatarBase64 为 nil 表示不修改头像，@"" 表示恢复默认头像）
+- (void)updateOwnUsername:(NSString *)username
+              newPassword:(nullable NSString *)newPassword
+             avatarBase64:(nullable NSString *)avatarBase64
+               completion:(void (^)(BOOL success, NSString * _Nullable message))completion;
+
+#pragma mark - 二级账号管理（仅一级权限可用）
+
+/// 获取所有二级权限账号（不含密码哈希等敏感字段）
+- (void)fetchLevel2AccountsWithCompletion:(void (^)(NSArray<NSDictionary *> * _Nullable accounts,
+                                                    NSString * _Nullable message))completion;
+
+/// 新增二级权限账号
+- (void)createLevel2AccountWithUsername:(NSString *)username
+                               password:(NSString *)password
+                           avatarBase64:(nullable NSString *)avatarBase64
+                             completion:(void (^)(BOOL success, NSString * _Nullable message))completion;
+
+/// 修改二级账号的用户名 / 密码 / 头像（newPassword 为空表示不修改密码；avatarBase64 为 nil 表示不修改头像）
+- (void)updateLevel2AccountWithOriginalUsername:(NSString *)originalUsername
+                                    newUsername:(NSString *)newUsername
+                                    newPassword:(nullable NSString *)newPassword
+                                   avatarBase64:(nullable NSString *)avatarBase64
+                                     completion:(void (^)(BOOL success, NSString * _Nullable message))completion;
+
+/// 移除二级权限账号（不可移除一级账号）
+- (void)removeLevel2AccountWithUsername:(NSString *)username
+                             completion:(void (^)(BOOL success, NSString * _Nullable message))completion;
 
 /// 主动退出登录：清除本机钥匙串凭证，并尽力清理云端当前会话记录。
 /// completion 在主线程回调，即使云端清理失败本机也视为已退出。

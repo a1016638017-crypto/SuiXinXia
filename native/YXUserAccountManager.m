@@ -18,6 +18,8 @@ static NSString *const kYXAccAtomURL = @"https://github.com/a1016638017-crypto/S
 static NSString *const kYXAccUsersPath = @"users.json";
 static NSString *const kYXAccSessionsContentsURL =
     @"https://api.github.com/repos/a1016638017-crypto/SuiXinXia/contents/account_sessions.json";
+static NSString *const kYXAccUsersContentsURL =
+    @"https://api.github.com/repos/a1016638017-crypto/SuiXinXia/contents/users.json";
 static NSString *const kYXAccKeychainService = @"com.suixinxia.app.account";
 static NSString *const kYXAccKeychainSessionAccount = @"current_session";
 static NSString *const kYXAccKeychainDeviceAccount = @"device_id";
@@ -64,6 +66,7 @@ static NSInteger YXAccParsePermissionLevel(NSDictionary *user) {
 @property (nonatomic, copy, readwrite, nullable) NSString *username;
 @property (nonatomic, copy, readwrite, nullable) NSString *displayName;
 @property (nonatomic, copy, readwrite, nullable) NSString *role;
+@property (nonatomic, copy, readwrite, nullable) NSString *avatarBase64;
 @property (nonatomic, assign, readwrite) NSInteger permissionLevel;
 @property (nonatomic, assign) BOOL needsPermissionRefresh;
 @property (nonatomic, copy, readwrite, nullable) NSString *token;
@@ -139,6 +142,10 @@ static NSInteger YXAccParsePermissionLevel(NSDictionary *user) {
     return self.isLoggedIn && self.permissionLevel == 1;
 }
 
+- (BOOL)canManageAccounts {
+    return self.isLoggedIn && self.permissionLevel == 1;
+}
+
 - (NSString *)permissionTitle {
     if (self.permissionLevel == 1) return @"一级权限";
     if (self.permissionLevel == 2) return @"二级权限";
@@ -165,11 +172,13 @@ static NSInteger YXAccParsePermissionLevel(NSDictionary *user) {
         NSString *role = YXAccTrim(user[@"role"]);
         if (role.length == 0) role = (level == 1 ? @"admin" : (level == 2 ? @"level2" : @"level3"));
         NSString *displayName = YXAccTrim(user[@"display_name"]);
+        NSString *avatar = YXAccTrim(user[@"avatar"]);
         dispatch_async(dispatch_get_main_queue(), ^{
             if (![strongSelf.username isEqualToString:username]) return;
             strongSelf.permissionLevel = level;
             strongSelf.role = role;
             if (displayName.length > 0) strongSelf.displayName = displayName;
+            strongSelf.avatarBase64 = avatar.length > 0 ? avatar : nil;
             strongSelf.needsPermissionRefresh = NO;
             [strongSelf saveLocalSession];
             [strongSelf notifyAccountChanged];
@@ -246,6 +255,8 @@ static NSInteger YXAccParsePermissionLevel(NSDictionary *user) {
     self.username = username;
     self.displayName = YXAccTrim(dict[@"display_name"]).length ? YXAccTrim(dict[@"display_name"]) : username;
     self.role = YXAccTrim(dict[@"role"]).length ? YXAccTrim(dict[@"role"]) : @"level3";
+    NSString *avatar = YXAccTrim(dict[@"avatar"]);
+    self.avatarBase64 = avatar.length > 0 ? avatar : nil;
     NSInteger savedLevel = 0;
     id levelValue = dict[@"permission_level"];
     if ([levelValue isKindOfClass:[NSNumber class]]) savedLevel = [(NSNumber *)levelValue integerValue];
@@ -268,6 +279,7 @@ static NSInteger YXAccParsePermissionLevel(NSDictionary *user) {
         @"username": self.username ?: @"",
         @"display_name": self.displayName ?: self.username ?: @"",
         @"role": self.role ?: @"level3",
+        @"avatar": self.avatarBase64 ?: @"",
         @"permission_level": @(self.permissionLevel),
         @"token": self.token ?: @"",
         @"session_id": self.sessionID ?: @"",
@@ -291,6 +303,7 @@ static NSInteger YXAccParsePermissionLevel(NSDictionary *user) {
     self.username = nil;
     self.displayName = nil;
     self.role = nil;
+    self.avatarBase64 = nil;
     self.permissionLevel = 3;
     self.needsPermissionRefresh = NO;
     self.token = nil;
@@ -354,6 +367,50 @@ static NSInteger YXAccParsePermissionLevel(NSDictionary *user) {
     if (status != kCCSuccess) return nil;
     out.length = outLength;
     return out.copy;
+}
+
+- (nullable NSData *)aesEncryptData:(NSData *)plain key:(NSData *)key iv:(NSData *)iv {
+    if (plain.length == 0 || key.length != kCCKeySizeAES256 || iv.length != kCCBlockSizeAES128) return nil;
+    NSMutableData *out = [NSMutableData dataWithLength:plain.length + kCCBlockSizeAES128];
+    size_t outLength = 0;
+    CCCryptorStatus status = CCCrypt(kCCEncrypt, kCCAlgorithmAES, kCCOptionPKCS7Padding,
+                                     key.bytes, kCCKeySizeAES256, iv.bytes,
+                                     plain.bytes, plain.length,
+                                     out.mutableBytes, out.length, &outLength);
+    if (status != kCCSuccess) return nil;
+    out.length = outLength;
+    return out.copy;
+}
+
+- (NSData *)randomBytesOfLength:(NSUInteger)length {
+    NSMutableData *data = [NSMutableData dataWithLength:length];
+    if (length > 0) SecRandomCopyBytes(kSecRandomDefault, length, data.mutableBytes);
+    return data;
+}
+
+/// 按 user 现有 iterations 生成加盐哈希，并用密码派生密钥重新加密发布凭证
+- (BOOL)applyPassword:(NSString *)password toUser:(NSMutableDictionary *)user token:(NSString *)token defaultIterations:(NSInteger)defaultIterations {
+    NSInteger iterations = defaultIterations > 0 ? defaultIterations : 120000;
+    if ([user[@"password_iterations"] isKindOfClass:[NSNumber class]]) {
+        iterations = MAX(1, [user[@"password_iterations"] integerValue]);
+    }
+    NSData *salt = [self randomBytesOfLength:16];
+    NSData *iv = [self randomBytesOfLength:16];
+    NSData *loginKey = [self deriveLoginKey:password salt:salt iterations:(NSUInteger)iterations];
+    NSData *tokenData = [token dataUsingEncoding:NSUTF8StringEncoding];
+    if (!loginKey || !tokenData) return NO;
+    NSData *cipher = [self aesEncryptData:tokenData key:loginKey iv:iv];
+    if (!cipher) return NO;
+    NSString *hashHex = [self hexStringFromData:[self sha256Data:loginKey]];
+    user[@"salt"] = [salt base64EncodedStringWithOptions:0];
+    user[@"password_hash"] = hashHex;
+    user[@"password_algorithm"] = @"PBKDF2-HMAC-SHA256";
+    user[@"password_iterations"] = @(iterations);
+    user[@"password_hash_algorithm"] = @"SHA-256";
+    user[@"token_cipher"] = @"AES-256-CBC";
+    user[@"iv"] = [iv base64EncodedStringWithOptions:0];
+    user[@"token_encrypted"] = [cipher base64EncodedStringWithOptions:0];
+    return YES;
 }
 
 #pragma mark - 网络请求
@@ -568,6 +625,166 @@ static NSInteger YXAccParsePermissionLevel(NSDictionary *user) {
     }];
 }
 
+
+#pragma mark - 格式校验
+
++ (nullable NSString *)validationMessageForUsername:(NSString *)username {
+    NSString *clean = YXAccTrim(username);
+    if (clean.length == 0) return @"用户名不能为空";
+    if (clean.length > 32) return @"用户名不能超过 32 个字符";
+    if ([clean rangeOfCharacterFromSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]].location != NSNotFound) {
+        return @"用户名不能包含空格或换行";
+    }
+    if ([clean rangeOfCharacterFromSet:[NSCharacterSet controlCharacterSet]].location != NSNotFound) {
+        return @"用户名包含不支持的字符";
+    }
+    return nil;
+}
+
++ (nullable NSString *)validationMessageForPassword:(NSString *)password {
+    if (password.length <= 9) return @"密码需超过 9 个字符（至少 10 位）";
+    BOOL hasDigit = NO, hasUpper = NO, hasLower = NO, hasSpecial = NO;
+    NSCharacterSet *digits = [NSCharacterSet decimalDigitCharacterSet];
+    NSCharacterSet *upper = [NSCharacterSet uppercaseLetterCharacterSet];
+    NSCharacterSet *lower = [NSCharacterSet lowercaseLetterCharacterSet];
+    NSCharacterSet *alnum = [NSCharacterSet alphanumericCharacterSet];
+    NSCharacterSet *whitespace = [NSCharacterSet whitespaceAndNewlineCharacterSet];
+    for (NSUInteger i = 0; i < password.length; i++) {
+        unichar c = [password characterAtIndex:i];
+        if ([digits characterIsMember:c]) hasDigit = YES;
+        else if ([upper characterIsMember:c]) hasUpper = YES;
+        else if ([lower characterIsMember:c]) hasLower = YES;
+        else if (![alnum characterIsMember:c] && ![whitespace characterIsMember:c]) hasSpecial = YES;
+    }
+    if (!hasDigit || !hasUpper || !hasLower || !hasSpecial) {
+        return @"密码需同时包含数字、大写字母、小写字母和特殊符号";
+    }
+    return nil;
+}
+
+#pragma mark - users.json 读写（需具备写入权限的发布凭证）
+
+- (void)fetchUsersDocumentWithToken:(NSString *)token
+                         completion:(void (^)(NSMutableDictionary * _Nullable doc,
+                                              NSString * _Nullable sha,
+                                              NSString * _Nullable errorMessage))completion {
+    if (!completion) return;
+    NSMutableURLRequest *req = [self requestWithURL:[kYXAccUsersContentsURL stringByAppendingString:@"?ref=main"]
+                                             method:@"GET"
+                                              token:token
+                                           bodyData:nil];
+    [[self.session dataTaskWithRequest:req completionHandler:^(NSData * _Nullable data, NSURLResponse * _Nullable response, NSError * _Nullable error) {
+        NSHTTPURLResponse *http = [response isKindOfClass:[NSHTTPURLResponse class]] ? (NSHTTPURLResponse *)response : nil;
+        if (error) {
+            completion(nil, nil, @"无法连接云端账号服务，请检查网络后重试");
+            return;
+        }
+        NSInteger status = http ? http.statusCode : 0;
+        if (status == 401 || status == 403) {
+            completion(nil, nil, @"云端账号凭证无效或权限不足，请重新登录后再试");
+            return;
+        }
+        if (status < 200 || status >= 300) {
+            completion(nil, nil, [self errorMessageFromData:data fallback:[NSString stringWithFormat:@"读取云端账号配置失败（HTTP %ld）", (long)status]]);
+            return;
+        }
+        id obj = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+        if (![obj isKindOfClass:[NSDictionary class]]) {
+            completion(nil, nil, @"云端账号配置数据格式异常");
+            return;
+        }
+        NSDictionary *meta = (NSDictionary *)obj;
+        NSString *sha = [meta[@"sha"] isKindOfClass:[NSString class]] ? meta[@"sha"] : nil;
+        NSString *contentB64 = [meta[@"content"] isKindOfClass:[NSString class]] ? meta[@"content"] : nil;
+        NSMutableDictionary *doc = nil;
+        if (contentB64.length > 0) {
+            NSData *raw = [[NSData alloc] initWithBase64EncodedString:contentB64 options:NSDataBase64DecodingIgnoreUnknownCharacters];
+            id docObj = raw ? [NSJSONSerialization JSONObjectWithData:raw options:0 error:nil] : nil;
+            if ([docObj isKindOfClass:[NSDictionary class]]) doc = [(NSDictionary *)docObj mutableCopy];
+        }
+        if (!doc || ![doc[@"users"] isKindOfClass:[NSArray class]]) {
+            completion(nil, nil, @"云端账号配置格式异常");
+            return;
+        }
+        completion(doc, sha, nil);
+    }] resume];
+}
+
+- (void)putUsersDocument:(NSDictionary *)doc
+                   token:(NSString *)token
+                     sha:(nullable NSString *)sha
+                 message:(NSString *)message
+              completion:(void (^)(BOOL success, BOOL conflict, NSString * _Nullable errorMessage))completion {
+    NSError *jsonError = nil;
+    NSData *docData = [NSJSONSerialization dataWithJSONObject:doc options:NSJSONWritingPrettyPrinted error:&jsonError];
+    if (!docData || jsonError) {
+        completion(NO, NO, @"生成云端账号配置数据失败");
+        return;
+    }
+    NSMutableData *finalData = [docData mutableCopy];
+    [finalData appendBytes:"\n" length:1];
+    NSMutableDictionary *payload = [@{
+        @"message": message ?: @"chore: update accounts",
+        @"content": [finalData base64EncodedStringWithOptions:0],
+        @"branch": @"main",
+    } mutableCopy];
+    if (sha.length > 0) payload[@"sha"] = sha;
+    NSData *bodyData = [NSJSONSerialization dataWithJSONObject:payload options:0 error:nil];
+    NSMutableURLRequest *req = [self requestWithURL:kYXAccUsersContentsURL method:@"PUT" token:token bodyData:bodyData];
+    [[self.session dataTaskWithRequest:req completionHandler:^(NSData * _Nullable data, NSURLResponse * _Nullable response, NSError * _Nullable error) {
+        NSHTTPURLResponse *http = [response isKindOfClass:[NSHTTPURLResponse class]] ? (NSHTTPURLResponse *)response : nil;
+        if (error) {
+            completion(NO, NO, @"无法连接云端账号服务，请检查网络后重试");
+            return;
+        }
+        NSInteger status = http ? http.statusCode : 0;
+        if (status >= 200 && status < 300) {
+            completion(YES, NO, nil);
+            return;
+        }
+        NSString *msg = [self errorMessageFromData:data fallback:[NSString stringWithFormat:@"写入云端账号配置失败（HTTP %ld）", (long)status]];
+        BOOL conflict = (status == 409) || (status == 422 && [msg.lowercaseString containsString:@"sha"]);
+        if (status == 401 || status == 403) msg = @"云端账号凭证无效或权限不足，请重新登录后再试";
+        completion(NO, conflict, msg);
+    }] resume];
+}
+
+- (void)modifyUsersDocumentWithToken:(NSString *)token
+                             attempt:(NSInteger)attempt
+                              mutate:(BOOL (^)(NSMutableDictionary *doc, NSString * _Nullable * _Nullable errorOut))mutate
+                          completion:(void (^)(BOOL success, NSString * _Nullable errorMessage))completion {
+    if (!completion) return;
+    [self fetchUsersDocumentWithToken:token completion:^(NSMutableDictionary * _Nullable doc, NSString * _Nullable sha, NSString * _Nullable errorMessage) {
+        if (!doc) {
+            completion(NO, errorMessage ?: @"读取云端账号配置失败");
+            return;
+        }
+        NSString *validationError = nil;
+        BOOL changed = mutate ? mutate(doc, &validationError) : NO;
+        if (validationError.length > 0) {
+            completion(NO, validationError);
+            return;
+        }
+        if (!changed) {
+            completion(YES, nil);
+            return;
+        }
+        doc[@"updated_at"] = YXAccISODateString();
+        [self putUsersDocument:doc token:token sha:sha message:@"chore: update accounts"
+                    completion:^(BOOL success, BOOL conflict, NSString * _Nullable msg) {
+            if (success) {
+                completion(YES, nil);
+                return;
+            }
+            if (conflict && attempt < 4) {
+                [self modifyUsersDocumentWithToken:token attempt:attempt + 1 mutate:mutate completion:completion];
+                return;
+            }
+            completion(NO, msg ?: @"更新云端账号配置失败");
+        }];
+    }];
+}
+
 #pragma mark - 登录 / 退出
 
 - (void)finishLogin:(BOOL)success
@@ -660,6 +877,7 @@ static NSInteger YXAccParsePermissionLevel(NSDictionary *user) {
         if (role.length == 0) role = (permissionLevel == 1 ? @"admin" : (permissionLevel == 2 ? @"level2" : @"level3"));
         NSString *displayName = YXAccTrim(user[@"display_name"]);
         if (displayName.length == 0) displayName = username;
+        NSString *avatar = YXAccTrim(user[@"avatar"]);
 
         NSString *sessionID = [[NSUUID UUID] UUIDString];
         NSString *deviceID = self.deviceID ?: @"";
@@ -684,6 +902,7 @@ static NSInteger YXAccParsePermissionLevel(NSDictionary *user) {
                 strongSelf.username = username;
                 strongSelf.displayName = displayName;
                 strongSelf.role = role;
+                strongSelf.avatarBase64 = avatar.length > 0 ? avatar : nil;
                 strongSelf.permissionLevel = permissionLevel;
                 strongSelf.needsPermissionRefresh = NO;
                 strongSelf.token = token;
@@ -717,6 +936,384 @@ static NSInteger YXAccParsePermissionLevel(NSDictionary *user) {
         } completion:^(BOOL success, NSString * _Nullable message) {
             (void)success;
             (void)message;
+        }];
+    });
+}
+
+
+#pragma mark - 个人资料 / 二级账号管理
+
+- (void)finishAsyncCompletion:(void (^)(BOOL success, NSString * _Nullable message))completion
+                      success:(BOOL)success
+                      message:(nullable NSString *)message {
+    if (!completion) return;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        completion(success, message);
+    });
+}
+
+- (void)invalidateRemoteSessionForUsername:(NSString *)username token:(NSString *)token {
+    if (username.length == 0 || token.length == 0) return;
+    NSString *revokedID = [@"revoked-" stringByAppendingString:[[NSUUID UUID] UUIDString]];
+    [self modifySessionsWithToken:token attempt:0 mutate:^BOOL(NSMutableDictionary *sessions) {
+        id current = sessions[username];
+        if (![current isKindOfClass:[NSDictionary class]]) return NO;
+        NSMutableDictionary *info = [((NSDictionary *)current) mutableCopy];
+        info[@"session_id"] = revokedID;
+        info[@"revoked_at"] = YXAccISODateString();
+        sessions[username] = info;
+        return YES;
+    } completion:^(BOOL success, NSString * _Nullable errorMessage) {
+        (void)success;
+        (void)errorMessage;
+    }];
+}
+
+- (void)updateOwnUsername:(NSString *)username
+              newPassword:(nullable NSString *)newPassword
+             avatarBase64:(nullable NSString *)avatarBase64
+               completion:(void (^)(BOOL success, NSString * _Nullable message))completion {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (!self.isLoggedIn || self.token.length == 0) {
+            [self finishAsyncCompletion:completion success:NO message:@"请先登录账号"];
+            return;
+        }
+        NSString *cleanUsername = YXAccTrim(username);
+        NSString *userError = [YXUserAccountManager validationMessageForUsername:cleanUsername];
+        if (userError.length > 0) {
+            [self finishAsyncCompletion:completion success:NO message:userError];
+            return;
+        }
+        BOOL changingPassword = newPassword.length > 0;
+        if (changingPassword) {
+            NSString *pwError = [YXUserAccountManager validationMessageForPassword:newPassword];
+            if (pwError.length > 0) {
+                [self finishAsyncCompletion:completion success:NO message:pwError];
+                return;
+            }
+        }
+        NSString *oldUsername = self.username ?: @"";
+        NSString *token = self.token ?: @"";
+        NSString *cleanAvatar = avatarBase64 ? YXAccTrim(avatarBase64) : nil;
+        [self modifyUsersDocumentWithToken:token attempt:0 mutate:^BOOL(NSMutableDictionary *doc, NSString * _Nullable * _Nullable errorOut) {
+            NSMutableArray *users = [doc[@"users"] mutableCopy];
+            NSInteger targetIndex = NSNotFound;
+            for (NSUInteger i = 0; i < users.count; i++) {
+                if ([users[i] isKindOfClass:[NSDictionary class]] && [YXAccTrim(users[i][@"username"]) isEqualToString:oldUsername]) {
+                    targetIndex = (NSInteger)i;
+                    break;
+                }
+            }
+            if (targetIndex == NSNotFound) {
+                if (errorOut) *errorOut = @"云端找不到当前账号，请退出后重新登录";
+                return NO;
+            }
+            if (![cleanUsername isEqualToString:oldUsername]) {
+                for (NSUInteger i = 0; i < users.count; i++) {
+                    if ((NSInteger)i == targetIndex) continue;
+                    if ([users[i] isKindOfClass:[NSDictionary class]] && [YXAccTrim(users[i][@"username"]) isEqualToString:cleanUsername]) {
+                        if (errorOut) *errorOut = @"该用户名已被使用，请换一个用户名";
+                        return NO;
+                    }
+                }
+            }
+            NSMutableDictionary *user = [((NSDictionary *)users[(NSUInteger)targetIndex]) mutableCopy];
+            user[@"username"] = cleanUsername;
+            NSString *oldDisplay = YXAccTrim(user[@"display_name"]);
+            if (oldDisplay.length == 0 || [oldDisplay isEqualToString:oldUsername]) user[@"display_name"] = cleanUsername;
+            if (cleanAvatar != nil) {
+                if (cleanAvatar.length > 0) user[@"avatar"] = cleanAvatar;
+                else [user removeObjectForKey:@"avatar"];
+            }
+            if (changingPassword) {
+                NSInteger iterations = [doc[@"iterations"] isKindOfClass:[NSNumber class]] ? [doc[@"iterations"] integerValue] : 120000;
+                if (![self applyPassword:newPassword toUser:user token:token defaultIterations:iterations]) {
+                    if (errorOut) *errorOut = @"生成新密码校验数据失败，请重试";
+                    return NO;
+                }
+            }
+            users[(NSUInteger)targetIndex] = user;
+            doc[@"users"] = users;
+            return YES;
+        } completion:^(BOOL success, NSString * _Nullable errorMessage) {
+            if (!success) {
+                [self finishAsyncCompletion:completion success:NO message:errorMessage ?: @"保存个人资料失败"];
+                return;
+            }
+            NSString *newToken = self.token ?: @"";
+            void (^applyLocal)(void) = ^{
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    if (![self.username isEqualToString:oldUsername]) {
+                        if (completion) completion(NO, @"账号状态已变化，请重试");
+                        return;
+                    }
+                    self.username = cleanUsername;
+                    self.displayName = cleanUsername;
+                    if (cleanAvatar != nil) self.avatarBase64 = cleanAvatar.length > 0 ? cleanAvatar : nil;
+                    [self saveLocalSession];
+                    [self notifyAccountChanged];
+                    if (completion) completion(YES, nil);
+                });
+            };
+            if ([cleanUsername isEqualToString:oldUsername]) {
+                applyLocal();
+                return;
+            }
+            [self modifySessionsWithToken:newToken attempt:0 mutate:^BOOL(NSMutableDictionary *sessions) {
+                NSMutableDictionary *info = nil;
+                id existing = sessions[oldUsername];
+                if ([existing isKindOfClass:[NSDictionary class]]) {
+                    info = [((NSDictionary *)existing) mutableCopy];
+                    [sessions removeObjectForKey:oldUsername];
+                }
+                if (!info) {
+                    info = [@{
+                        @"device_id": self.deviceID ?: @"",
+                        @"device_name": @"iPhone",
+                        @"session_id": self.sessionID ?: @"",
+                        @"login_at": YXAccISODateString(),
+                    } mutableCopy];
+                }
+                sessions[cleanUsername] = info;
+                return YES;
+            } completion:^(BOOL success, NSString * _Nullable errorMessage) {
+                (void)success;
+                (void)errorMessage;
+                applyLocal();
+            }];
+        }];
+    });
+}
+
+- (void)fetchLevel2AccountsWithCompletion:(void (^)(NSArray<NSDictionary *> * _Nullable accounts,
+                                                    NSString * _Nullable message))completion {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (!self.isLoggedIn || self.token.length == 0 || self.permissionLevel != 1) {
+            if (completion) completion(nil, @"仅一级权限账号可以管理账号");
+            return;
+        }
+        NSString *token = self.token;
+        [self fetchUsersDocumentWithToken:token completion:^(NSMutableDictionary * _Nullable doc, NSString * _Nullable sha, NSString * _Nullable errorMessage) {
+            if (!doc) {
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    if (completion) completion(nil, errorMessage ?: @"读取账号列表失败");
+                });
+                return;
+            }
+            NSMutableArray<NSDictionary *> *result = [NSMutableArray array];
+            for (id item in (NSArray *)doc[@"users"]) {
+                if (![item isKindOfClass:[NSDictionary class]]) continue;
+                NSDictionary *user = (NSDictionary *)item;
+                if (YXAccParsePermissionLevel(user) != 2) continue;
+                NSString *name = YXAccTrim(user[@"username"]);
+                if (name.length == 0) continue;
+                NSString *display = YXAccTrim(user[@"display_name"]);
+                NSString *avatar = YXAccTrim(user[@"avatar"]);
+                [result addObject:@{
+                    @"username": name,
+                    @"display_name": display.length > 0 ? display : name,
+                    @"avatar": avatar ?: @"",
+                    @"permission_title": @"二级权限",
+                    @"permission_level": @2,
+                }];
+            }
+            NSArray<NSDictionary *> *finalResult = [result copy];
+            dispatch_async(dispatch_get_main_queue(), ^{
+                if (completion) completion(finalResult, nil);
+            });
+        }];
+    });
+}
+
+- (void)createLevel2AccountWithUsername:(NSString *)username
+                               password:(NSString *)password
+                           avatarBase64:(nullable NSString *)avatarBase64
+                             completion:(void (^)(BOOL success, NSString * _Nullable message))completion {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (!self.isLoggedIn || self.token.length == 0 || self.permissionLevel != 1) {
+            [self finishAsyncCompletion:completion success:NO message:@"仅一级权限账号可以新增二级账号"];
+            return;
+        }
+        NSString *cleanUsername = YXAccTrim(username);
+        NSString *userError = [YXUserAccountManager validationMessageForUsername:cleanUsername];
+        if (userError.length > 0) {
+            [self finishAsyncCompletion:completion success:NO message:userError];
+            return;
+        }
+        NSString *pwError = [YXUserAccountManager validationMessageForPassword:password ?: @""];
+        if (pwError.length > 0) {
+            [self finishAsyncCompletion:completion success:NO message:pwError];
+            return;
+        }
+        NSString *token = self.token ?: @"";
+        NSString *avatar = YXAccTrim(avatarBase64);
+        [self modifyUsersDocumentWithToken:token attempt:0 mutate:^BOOL(NSMutableDictionary *doc, NSString * _Nullable * _Nullable errorOut) {
+            NSMutableArray *users = [doc[@"users"] mutableCopy];
+            for (id item in users) {
+                if ([item isKindOfClass:[NSDictionary class]] && [YXAccTrim(item[@"username"]) isEqualToString:cleanUsername]) {
+                    if (errorOut) *errorOut = @"该用户名已被使用，请换一个用户名";
+                    return NO;
+                }
+            }
+            NSMutableDictionary *user = [NSMutableDictionary dictionary];
+            user[@"username"] = cleanUsername;
+            user[@"display_name"] = cleanUsername;
+            user[@"role"] = @"level2";
+            user[@"permission_level"] = @2;
+            user[@"level"] = @2;
+            user[@"permission_title"] = @"二级权限";
+            NSInteger iterations = [doc[@"iterations"] isKindOfClass:[NSNumber class]] ? [doc[@"iterations"] integerValue] : 120000;
+            if (![self applyPassword:password toUser:user token:token defaultIterations:iterations]) {
+                if (errorOut) *errorOut = @"生成账号校验数据失败，请重试";
+                return NO;
+            }
+            if (avatar.length > 0) user[@"avatar"] = avatar;
+            [users addObject:user];
+            doc[@"users"] = users;
+            return YES;
+        } completion:^(BOOL success, NSString * _Nullable errorMessage) {
+            [self finishAsyncCompletion:completion success:success message:success ? nil : (errorMessage ?: @"新增二级账号失败")];
+        }];
+    });
+}
+
+- (void)updateLevel2AccountWithOriginalUsername:(NSString *)originalUsername
+                                    newUsername:(NSString *)newUsername
+                                    newPassword:(nullable NSString *)newPassword
+                                   avatarBase64:(nullable NSString *)avatarBase64
+                                     completion:(void (^)(BOOL success, NSString * _Nullable message))completion {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (!self.isLoggedIn || self.token.length == 0 || self.permissionLevel != 1) {
+            [self finishAsyncCompletion:completion success:NO message:@"仅一级权限账号可以管理二级账号"];
+            return;
+        }
+        NSString *oldName = YXAccTrim(originalUsername);
+        NSString *cleanUsername = YXAccTrim(newUsername);
+        NSString *userError = [YXUserAccountManager validationMessageForUsername:cleanUsername];
+        if (oldName.length == 0 || userError.length > 0) {
+            [self finishAsyncCompletion:completion success:NO message:userError.length ? userError : @"账号信息异常，请返回重试"];
+            return;
+        }
+        BOOL changingPassword = newPassword.length > 0;
+        if (changingPassword) {
+            NSString *pwError = [YXUserAccountManager validationMessageForPassword:newPassword];
+            if (pwError.length > 0) {
+                [self finishAsyncCompletion:completion success:NO message:pwError];
+                return;
+            }
+        }
+        NSString *token = self.token ?: @"";
+        NSString *cleanAvatar = avatarBase64 ? YXAccTrim(avatarBase64) : nil;
+        __block BOOL didRename = NO;
+        __block BOOL didChangePassword = changingPassword;
+        [self modifyUsersDocumentWithToken:token attempt:0 mutate:^BOOL(NSMutableDictionary *doc, NSString * _Nullable * _Nullable errorOut) {
+            didRename = NO;
+            didChangePassword = changingPassword;
+            NSMutableArray *users = [doc[@"users"] mutableCopy];
+            NSInteger targetIndex = NSNotFound;
+            for (NSUInteger i = 0; i < users.count; i++) {
+                if ([users[i] isKindOfClass:[NSDictionary class]] && [YXAccTrim(users[i][@"username"]) isEqualToString:oldName]) {
+                    targetIndex = (NSInteger)i;
+                    break;
+                }
+            }
+            if (targetIndex == NSNotFound) {
+                if (errorOut) *errorOut = @"该账号不存在或已被移除";
+                return NO;
+            }
+            NSDictionary *existing = users[(NSUInteger)targetIndex];
+            if (YXAccParsePermissionLevel(existing) != 2) {
+                if (errorOut) *errorOut = @"只能修改二级权限账号";
+                return NO;
+            }
+            if (![cleanUsername isEqualToString:oldName]) {
+                for (NSUInteger i = 0; i < users.count; i++) {
+                    if ((NSInteger)i == targetIndex) continue;
+                    if ([users[i] isKindOfClass:[NSDictionary class]] && [YXAccTrim(users[i][@"username"]) isEqualToString:cleanUsername]) {
+                        if (errorOut) *errorOut = @"该用户名已被使用，请换一个用户名";
+                        return NO;
+                    }
+                }
+            }
+            NSMutableDictionary *user = [existing mutableCopy];
+            didRename = ![cleanUsername isEqualToString:oldName];
+            user[@"username"] = cleanUsername;
+            NSString *oldDisplay = YXAccTrim(user[@"display_name"]);
+            if (oldDisplay.length == 0 || [oldDisplay isEqualToString:oldName]) user[@"display_name"] = cleanUsername;
+            if (cleanAvatar != nil) {
+                if (cleanAvatar.length > 0) user[@"avatar"] = cleanAvatar;
+                else [user removeObjectForKey:@"avatar"];
+            }
+            if (changingPassword) {
+                NSInteger iterations = [doc[@"iterations"] isKindOfClass:[NSNumber class]] ? [doc[@"iterations"] integerValue] : 120000;
+                if (![self applyPassword:newPassword toUser:user token:token defaultIterations:iterations]) {
+                    if (errorOut) *errorOut = @"生成新密码校验数据失败，请重试";
+                    return NO;
+                }
+                didChangePassword = YES;
+            }
+            users[(NSUInteger)targetIndex] = user;
+            doc[@"users"] = users;
+            return YES;
+        } completion:^(BOOL success, NSString * _Nullable errorMessage) {
+            if (!success) {
+                [self finishAsyncCompletion:completion success:NO message:errorMessage ?: @"保存二级账号失败"];
+                return;
+            }
+            if (didRename || didChangePassword) {
+                // 用户名或密码被管理员修改后，让该账号已登录的设备自动下线，需用新信息重新登录
+                [self invalidateRemoteSessionForUsername:oldName token:token];
+            }
+            [self finishAsyncCompletion:completion success:YES message:nil];
+        }];
+    });
+}
+
+- (void)removeLevel2AccountWithUsername:(NSString *)username
+                             completion:(void (^)(BOOL success, NSString * _Nullable message))completion {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (!self.isLoggedIn || self.token.length == 0 || self.permissionLevel != 1) {
+            [self finishAsyncCompletion:completion success:NO message:@"仅一级权限账号可以移除二级账号"];
+            return;
+        }
+        NSString *cleanUsername = YXAccTrim(username);
+        if (cleanUsername.length == 0) {
+            [self finishAsyncCompletion:completion success:NO message:@"账号信息异常"];
+            return;
+        }
+        if ([cleanUsername isEqualToString:self.username]) {
+            [self finishAsyncCompletion:completion success:NO message:@"不能移除当前登录的一级账号"];
+            return;
+        }
+        NSString *token = self.token ?: @"";
+        [self modifyUsersDocumentWithToken:token attempt:0 mutate:^BOOL(NSMutableDictionary *doc, NSString * _Nullable * _Nullable errorOut) {
+            NSMutableArray *users = [doc[@"users"] mutableCopy];
+            NSInteger targetIndex = NSNotFound;
+            for (NSUInteger i = 0; i < users.count; i++) {
+                if ([users[i] isKindOfClass:[NSDictionary class]] && [YXAccTrim(users[i][@"username"]) isEqualToString:cleanUsername]) {
+                    targetIndex = (NSInteger)i;
+                    break;
+                }
+            }
+            if (targetIndex == NSNotFound) {
+                if (errorOut) *errorOut = @"该账号不存在或已被移除";
+                return NO;
+            }
+            NSDictionary *existing = users[(NSUInteger)targetIndex];
+            if (YXAccParsePermissionLevel(existing) != 2) {
+                if (errorOut) *errorOut = @"只能移除二级权限账号，一级权限账号不可移除";
+                return NO;
+            }
+            [users removeObjectAtIndex:(NSUInteger)targetIndex];
+            doc[@"users"] = users;
+            return YES;
+        } completion:^(BOOL success, NSString * _Nullable errorMessage) {
+            if (!success) {
+                [self finishAsyncCompletion:completion success:NO message:errorMessage ?: @"移除二级账号失败"];
+                return;
+            }
+            [self invalidateRemoteSessionForUsername:cleanUsername token:token];
+            [self finishAsyncCompletion:completion success:YES message:nil];
         }];
     });
 }

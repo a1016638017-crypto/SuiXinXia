@@ -15,6 +15,8 @@
 #import "YXAnnouncements.h"
 #import "YXUserAccountManager.h"
 #import "YXAccountLoginViewController.h"
+#import "YXAccountManagementViewController.h"
+#import "YXAccountAvatar.h"
 
 static NSString *const kYXKeyThreads = @"defaultThreads";
 
@@ -23,6 +25,7 @@ static NSString *const kYXKeyThreads = @"defaultThreads";
 @interface YXAccountProfileCell : UITableViewCell
 @property (nonatomic, strong) UIView *avatarContainer;
 @property (nonatomic, strong) UIImageView *avatarIcon;
+@property (nonatomic, strong) UIImageView *avatarPhoto;
 @property (nonatomic, strong) UILabel *titleLabel;
 @property (nonatomic, strong) UILabel *subtitleLabel;
 @end
@@ -50,6 +53,15 @@ static NSString *const kYXKeyThreads = @"defaultThreads";
         self.avatarIcon.contentMode = UIViewContentModeScaleAspectFit;
         [self.avatarContainer addSubview:self.avatarIcon];
 
+        self.avatarPhoto = [UIImageView new];
+        self.avatarPhoto.translatesAutoresizingMaskIntoConstraints = NO;
+        self.avatarPhoto.contentMode = UIViewContentModeScaleAspectFill;
+        self.avatarPhoto.clipsToBounds = YES;
+        self.avatarPhoto.layer.cornerRadius = 22;
+        self.avatarPhoto.layer.cornerCurve = kCACornerCurveContinuous;
+        self.avatarPhoto.hidden = YES;
+        [self.contentView addSubview:self.avatarPhoto];
+
         self.titleLabel = [UILabel new];
         self.titleLabel.translatesAutoresizingMaskIntoConstraints = NO;
         self.titleLabel.font = [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold];
@@ -75,6 +87,11 @@ static NSString *const kYXKeyThreads = @"defaultThreads";
             [self.avatarIcon.widthAnchor constraintEqualToConstant:26],
             [self.avatarIcon.heightAnchor constraintEqualToConstant:26],
 
+            [self.avatarPhoto.topAnchor constraintEqualToAnchor:self.avatarContainer.topAnchor],
+            [self.avatarPhoto.leadingAnchor constraintEqualToAnchor:self.avatarContainer.leadingAnchor],
+            [self.avatarPhoto.trailingAnchor constraintEqualToAnchor:self.avatarContainer.trailingAnchor],
+            [self.avatarPhoto.bottomAnchor constraintEqualToAnchor:self.avatarContainer.bottomAnchor],
+
             [self.titleLabel.leadingAnchor constraintEqualToAnchor:self.avatarContainer.trailingAnchor constant:14],
             [self.titleLabel.topAnchor constraintEqualToAnchor:self.contentView.topAnchor constant:14],
             [self.titleLabel.trailingAnchor constraintLessThanOrEqualToAnchor:self.contentView.trailingAnchor constant:-8],
@@ -88,11 +105,21 @@ static NSString *const kYXKeyThreads = @"defaultThreads";
     return self;
 }
 
-- (void)configureWithLoggedIn:(BOOL)loggedIn username:(nullable NSString *)username subtitle:(NSString *)subtitle {
+- (void)configureWithLoggedIn:(BOOL)loggedIn username:(nullable NSString *)username subtitle:(NSString *)subtitle avatarBase64:(nullable NSString *)avatarBase64 {
     self.avatarContainer.backgroundColor = loggedIn ? YXAccentColor() : [UIColor systemGray3Color];
     self.titleLabel.text = loggedIn && username.length > 0 ? username : @"未登录";
     self.titleLabel.textColor = loggedIn ? [UIColor labelColor] : [UIColor secondaryLabelColor];
     self.subtitleLabel.text = subtitle;
+    UIImage *avatar = loggedIn ? YXAvatarImageFromBase64(avatarBase64) : nil;
+    if (avatar) {
+        self.avatarPhoto.image = avatar;
+        self.avatarPhoto.hidden = NO;
+        self.avatarIcon.hidden = YES;
+    } else {
+        self.avatarPhoto.image = nil;
+        self.avatarPhoto.hidden = YES;
+        self.avatarIcon.hidden = NO;
+    }
 }
 
 @end
@@ -107,10 +134,18 @@ static NSString *const kYXKeyThreads = @"defaultThreads";
 /// 版本号一律从 Info.plist 读取（CFBundleShortVersionString + CFBundleVersion），改版本只改 Info.plist 即可
 - (NSString *)versionDisplayText {
     NSDictionary *info = [[NSBundle mainBundle] infoDictionary];
-    NSString *shortVersion = [info[@"CFBundleShortVersionString"] isKindOfClass:[NSString class]] ? info[@"CFBundleShortVersionString"] : @"2.17.0";
+    NSString *shortVersion = [info[@"CFBundleShortVersionString"] isKindOfClass:[NSString class]] ? info[@"CFBundleShortVersionString"] : @"2.18.0";
     NSString *buildVersion = [info[@"CFBundleVersion"] isKindOfClass:[NSString class]] ? info[@"CFBundleVersion"] : @"";
     if (buildVersion.length > 0) return [NSString stringWithFormat:@"%@（构建 %@）· 全功能版", shortVersion, buildVersion];
     return [NSString stringWithFormat:@"%@ · 全功能版", shortVersion];
+}
+
+- (BOOL)showsAdvancedManagement {
+    return [YXUserAccountManager shared].canManageAccounts;
+}
+
+- (NSInteger)sectionOffset {
+    return [self showsAdvancedManagement] ? 1 : 0;
 }
 
 - (void)viewDidLoad {
@@ -138,7 +173,7 @@ static NSString *const kYXKeyThreads = @"defaultThreads";
 - (void)onAccountChanged:(NSNotification *)notification {
     dispatch_async(dispatch_get_main_queue(), ^{
         if (!self.isViewLoaded) return;
-        [self.tableView reloadSections:[NSIndexSet indexSetWithIndex:0] withRowAnimation:UITableViewRowAnimationNone];
+        [self.tableView reloadData];
     });
 }
 
@@ -193,41 +228,52 @@ static NSString *const kYXKeyThreads = @"defaultThreads";
 }
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView {
-    return 6;
+    return 6 + [self sectionOffset];
 }
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
-    if (section == 0) return 1;   // 个人信息
-    if (section == 1) return 3;   // 默认线程数 / 视频、图片默认保存到相册 / 保存位置
-    if (section == 2) return 1;   // 开屏公益广告开关
-    if (section == 3) return 1;   // 云公告
-    if (section == 4) return 3;   // 隐私政策 / 应用反馈 / 赞赏
-    return 3;                     // 版本 / 检查更新 / 开源协议与署名
+    NSInteger offset = [self sectionOffset];
+    if (section == 0) return 1;                         // 个人信息
+    if (offset && section == 1) return 1;               // 高级管理（仅一级权限显示）
+    NSInteger target = section - offset;
+    if (target == 1) return 3;   // 默认线程数 / 视频、图片默认保存到相册 / 保存位置
+    if (target == 2) return 1;   // 开屏公益广告开关
+    if (target == 3) return 1;   // 云公告
+    if (target == 4) return 3;   // 隐私政策 / 应用反馈 / 赞赏
+    return 3;                    // 版本 / 检查更新 / 开源协议与署名
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
+    NSInteger offset = [self sectionOffset];
     if (section == 0) return @"个人信息";
-    if (section == 1) return @"下载";
-    if (section == 2) return @"开屏公益广告";
-    if (section == 3) return @"云公告";
-    if (section == 4) return @"隐私与支持";
+    if (offset && section == 1) return @"账号管理";
+    NSInteger target = section - offset;
+    if (target == 1) return @"下载";
+    if (target == 2) return @"开屏公益广告";
+    if (target == 3) return @"云公告";
+    if (target == 4) return @"隐私与支持";
     return @"关于";
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
+    NSInteger offset = [self sectionOffset];
     if (section == 0) {
         return nil;
     }
-    if (section == 1) {
+    if (offset && section == 1) {
+        return @"仅一级权限可见：新增、编辑或移除二级账号。";
+    }
+    NSInteger target = section - offset;
+    if (target == 1) {
         return @"所有下载入口直接按默认线程数执行；视频 / 图片默认保存到相册（HLS 的 .ts 仅保存到「文件」）。";
     }
-    if (section == 2) {
+    if (target == 2) {
         return @"按次交替展示：全国文明库海报（3 秒跳过）与宝贝回家公益寻亲（5 秒跳过）。";
     }
-    if (section == 3) {
+    if (target == 3) {
         return @"查看管理员发布的最新云公告；管理云公告需登录管理员账号。";
     }
-    if (section == 4) {
+    if (target == 4) {
         return @"「隐私政策」说明本地信息、权限、第三方服务与你可行使的权利；「应用反馈」打开飞书问卷；「赞赏」可保存赞赏码到相册。";
     }
     NSDictionary *info = [[NSBundle mainBundle] infoDictionary];
@@ -250,14 +296,30 @@ static NSString *const kYXKeyThreads = @"defaultThreads";
         YXUserAccountManager *manager = [YXUserAccountManager shared];
         if (manager.isLoggedIn) {
             NSString *name = manager.displayName.length ? manager.displayName : manager.username;
-            [cell configureWithLoggedIn:YES username:name subtitle:[NSString stringWithFormat:@"%@ · 点击查看个人信息", manager.permissionTitle]];
+            [cell configureWithLoggedIn:YES username:name subtitle:[NSString stringWithFormat:@"%@ · 点击查看个人信息", manager.permissionTitle] avatarBase64:manager.avatarBase64];
         } else {
-            [cell configureWithLoggedIn:NO username:nil subtitle:@"点击登录账号"];
+            [cell configureWithLoggedIn:NO username:nil subtitle:@"点击登录账号" avatarBase64:nil];
         }
         return cell;
     }
 
-    if (indexPath.section == 1 && indexPath.row == 0) {
+    NSInteger offset = [self sectionOffset];
+    NSInteger target = indexPath.section - offset;
+    if (offset && indexPath.section == 1) {
+        UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"cell" forIndexPath:indexPath];
+        cell.textLabel.textColor = [UIColor labelColor];
+        cell.textLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
+        cell.selectionStyle = UITableViewCellSelectionStyleDefault;
+        cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+        cell.accessoryView = nil;
+        cell.imageView.tintColor = YXAccentColor();
+        cell.imageView.contentMode = UIViewContentModeScaleAspectFit;
+        cell.textLabel.text = @"高级管理";
+        cell.imageView.image = [self symbolImage:@"person.2"];
+        return cell;
+    }
+
+    if (target == 1 && indexPath.row == 0) {
         static NSString *threadCell = @"threads";
         UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:threadCell];
         if (!cell) {
@@ -294,7 +356,7 @@ static NSString *const kYXKeyThreads = @"defaultThreads";
         return cell;
     }
 
-    if (indexPath.section == 1 && indexPath.row == 1) {
+    if (target == 1 && indexPath.row == 1) {
         // 视频 / 图片默认保存到相册（默认开启；没给过权限时申请「添加到照片」权限）
         static NSString *photoCell = @"saveVideoToPhotos";
         UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:photoCell];
@@ -314,7 +376,7 @@ static NSString *const kYXKeyThreads = @"defaultThreads";
         return cell;
     }
 
-    if (indexPath.section == 2 && indexPath.row == 0) {
+    if (target == 2 && indexPath.row == 0) {
         static NSString *adSwitchCell = @"splashAdSwitch";
         UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:adSwitchCell];
         if (!cell) {
@@ -341,7 +403,7 @@ static NSString *const kYXKeyThreads = @"defaultThreads";
     cell.imageView.tintColor = YXAccentColor();
     cell.imageView.contentMode = UIViewContentModeScaleAspectFit;
 
-    if (indexPath.section == 3) {
+    if (target == 3) {
         cell.selectionStyle = UITableViewCellSelectionStyleDefault;
         cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
         cell.textLabel.text = @"云公告";
@@ -349,7 +411,7 @@ static NSString *const kYXKeyThreads = @"defaultThreads";
         return cell;
     }
 
-    if (indexPath.section == 4) {
+    if (target == 4) {
         cell.selectionStyle = UITableViewCellSelectionStyleDefault;
         cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
         if (indexPath.row == 0) {
@@ -365,7 +427,7 @@ static NSString *const kYXKeyThreads = @"defaultThreads";
         return cell;
     }
 
-    if (indexPath.section == 1) {
+    if (target == 1) {
         // 保存位置
         cell.textLabel.text = @"保存位置";
         cell.imageView.image = [self symbolImage:@"folder"];
@@ -405,24 +467,32 @@ static NSString *const kYXKeyThreads = @"defaultThreads";
         [self.navigationController pushViewController:[YXAccountLoginViewController new] animated:YES];
         return;
     }
-    if (indexPath.section == 3 && indexPath.row == 0) {
+    NSInteger offset = [self sectionOffset];
+    if (offset && indexPath.section == 1) {
+        // 高级管理（仅一级权限）
+        if (![YXUserAccountManager shared].canManageAccounts) return;
+        [self.navigationController pushViewController:[YXAccountManagementViewController new] animated:YES];
+        return;
+    }
+    NSInteger target = indexPath.section - offset;
+    if (target == 3 && indexPath.row == 0) {
         // 云公告
         [self.navigationController pushViewController:[YXAnnouncementsViewController new] animated:YES];
         return;
     }
-    if (indexPath.section == 5 && indexPath.row == 1) {
+    if (target == 5 && indexPath.row == 1) {
         // 手动检查更新
         [[YXUpdateChecker shared] checkForUpdatesManually:^(NSString * _Nullable message) {
             if (message.length) YXShowToast(self, message);
         }];
         return;
     }
-    if (indexPath.section == 5 && indexPath.row == 2) {
+    if (target == 5 && indexPath.row == 2) {
         // 开源协议与署名（云析 YunX · AGPL-3.0）
         [self.navigationController pushViewController:[YXLicensesViewController new] animated:YES];
         return;
     }
-    if (indexPath.section != 4) return;
+    if (target != 4) return;
     if (indexPath.row == 0) {
         // 隐私政策与个人信息说明
         [self.navigationController pushViewController:[YXPrivacyViewController new] animated:YES];

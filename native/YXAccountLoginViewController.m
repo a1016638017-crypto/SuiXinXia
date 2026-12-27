@@ -6,6 +6,8 @@
 #import "YXAccountLoginViewController.h"
 #import "YXUserAccountManager.h"
 #import "YXUI.h"
+#import "YXAccountManagementViewController.h"
+#import "YXAccountAvatar.h"
 
 @interface YXAccountLoginViewController () <UITextFieldDelegate>
 @property (nonatomic, strong) UIScrollView *scrollView;
@@ -105,7 +107,7 @@
     return [UIImage systemImageNamed:name withConfiguration:cfg];
 }
 
-- (UIView *)avatarViewWithDiameter:(CGFloat)diameter iconPointSize:(CGFloat)iconPointSize loggedIn:(BOOL)loggedIn {
+- (UIView *)avatarViewWithDiameter:(CGFloat)diameter iconPointSize:(CGFloat)iconPointSize loggedIn:(BOOL)loggedIn avatarBase64:(nullable NSString *)avatarBase64 {
     UIView *circle = [UIView new];
     circle.translatesAutoresizingMaskIntoConstraints = NO;
     circle.backgroundColor = loggedIn ? YXAccentColor() : [UIColor systemGray3Color];
@@ -120,12 +122,33 @@
     icon.contentMode = UIViewContentModeScaleAspectFit;
     [circle addSubview:icon];
 
+    NSLayoutConstraint *iconWidth = [icon.widthAnchor constraintEqualToConstant:loggedIn ? iconPointSize : diameter * 0.44];
+    NSLayoutConstraint *iconHeight = [icon.heightAnchor constraintEqualToConstant:loggedIn ? iconPointSize : diameter * 0.44];
     [NSLayoutConstraint activateConstraints:@[
         [circle.widthAnchor constraintEqualToConstant:diameter],
         [circle.heightAnchor constraintEqualToConstant:diameter],
         [icon.centerXAnchor constraintEqualToAnchor:circle.centerXAnchor],
         [icon.centerYAnchor constraintEqualToAnchor:circle.centerYAnchor],
+        iconWidth,
+        iconHeight,
     ]];
+
+    UIImage *photo = loggedIn ? YXAvatarImageFromBase64(avatarBase64) : nil;
+    if (photo) {
+        UIImageView *photoView = [UIImageView new];
+        photoView.translatesAutoresizingMaskIntoConstraints = NO;
+        photoView.image = photo;
+        photoView.contentMode = UIViewContentModeScaleAspectFill;
+        photoView.clipsToBounds = YES;
+        [circle addSubview:photoView];
+        [circle bringSubviewToFront:photoView];
+        [NSLayoutConstraint activateConstraints:@[
+            [photoView.topAnchor constraintEqualToAnchor:circle.topAnchor],
+            [photoView.leadingAnchor constraintEqualToAnchor:circle.leadingAnchor],
+            [photoView.trailingAnchor constraintEqualToAnchor:circle.trailingAnchor],
+            [photoView.bottomAnchor constraintEqualToAnchor:circle.bottomAnchor],
+        ]];
+    }
     return circle;
 }
 
@@ -187,7 +210,7 @@
     headerStack.spacing = 8;
     headerStack.translatesAutoresizingMaskIntoConstraints = NO;
 
-    [headerStack addArrangedSubview:[self avatarViewWithDiameter:68 iconPointSize:30 loggedIn:NO]];
+    [headerStack addArrangedSubview:[self avatarViewWithDiameter:68 iconPointSize:30 loggedIn:NO avatarBase64:nil]];
 
     UILabel *titleLabel = [UILabel new];
     titleLabel.text = @"登录随心下账号";
@@ -343,7 +366,7 @@
     profileStack.alignment = UIStackViewAlignmentCenter;
     profileStack.spacing = 8;
 
-    [profileStack addArrangedSubview:[self avatarViewWithDiameter:84 iconPointSize:38 loggedIn:YES]];
+    [profileStack addArrangedSubview:[self avatarViewWithDiameter:84 iconPointSize:38 loggedIn:YES avatarBase64:manager.avatarBase64]];
 
     UILabel *nameLabel = [UILabel new];
     nameLabel.text = manager.displayName.length ? manager.displayName : manager.username;
@@ -415,6 +438,19 @@
         [infoStack.bottomAnchor constraintEqualToAnchor:infoCard.bottomAnchor],
     ]];
     [self.contentStack addArrangedSubview:infoCard];
+
+    // 编辑个人资料（头像 / 用户名 / 密码）
+    UIButton *editButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    editButton.translatesAutoresizingMaskIntoConstraints = NO;
+    [editButton setTitle:@"编辑个人资料" forState:UIControlStateNormal];
+    [editButton setTitleColor:YXAccentColor() forState:UIControlStateNormal];
+    editButton.titleLabel.font = [UIFont systemFontOfSize:17 weight:UIFontWeightMedium];
+    editButton.backgroundColor = [UIColor secondarySystemGroupedBackgroundColor];
+    editButton.layer.cornerRadius = 14;
+    editButton.layer.cornerCurve = kCACornerCurveContinuous;
+    [editButton addTarget:self action:@selector(onEditProfileTapped) forControlEvents:UIControlEventTouchUpInside];
+    [editButton.heightAnchor constraintEqualToConstant:50].active = YES;
+    [self.contentStack addArrangedSubview:editButton];
 
     // 退出登录按钮
     UIButton *logoutButton = [UIButton buttonWithType:UIButtonTypeSystem];
@@ -521,6 +557,16 @@
     [self dismissViewControllerAnimated:YES completion:^{
         if (cancel) cancel();
     }];
+}
+
+- (void)onEditProfileTapped {
+    YXUserAccountManager *manager = [YXUserAccountManager shared];
+    if (!manager.isLoggedIn) return;
+    YXAccountEditViewController *editor = [[YXAccountEditViewController alloc] initWithMode:YXAccountEditModeEditSelf
+                                                                           originalUsername:manager.username
+                                                                              initialUsername:manager.username
+                                                                         initialAvatarBase64:manager.avatarBase64];
+    [self.navigationController pushViewController:editor animated:YES];
 }
 
 - (void)onLogoutTapped {
