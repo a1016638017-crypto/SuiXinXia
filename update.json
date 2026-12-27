@@ -1,13 +1,13 @@
 {
-  "latest_version": "2.14.0",
+  "latest_version": "2.15.0",
   "minimum_version": "0",
   "force": false,
   "enabled": true,
   "download_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/latest",
-  "ipa_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/download/v2.14.0/SuiXinXia-v2.14.0-unsigned.ipa",
-  "ipa_name": "SuiXinXia-v2.14.0-unsigned.ipa",
-  "ipa_size": 986368,
-  "ipa_sha256": "9016c72bba6af15f4d91109a18c642a15c7bc3bbdcbd76d54bf5187552ca4203",
-  "release_notes": "全面重构网盘文件目录浏览：新界面、路径条、彩色文件类型图标；修复快速切换目录串页并加入缓存；支持文件夹多选与递归下载、长按快捷菜单、加载/空/错误状态和可取消批量任务。",
+  "ipa_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/download/v2.15.0/SuiXinXia-v2.15.0-unsigned.ipa",
+  "ipa_name": "SuiXinXia-v2.15.0-unsigned.ipa",
+  "ipa_size": 995467,
+  "ipa_sha256": "bea4d7b6f072427ec101036cd71e4ee6d22f60e681aea708335ea5670bea9874",
+  "release_notes": "新增独立《隐私政策》与首次启动协议确认；开屏寻亲信息改为仅内存展示并清理旧缓存；收紧权限与 ATS 配置；保留平台 Logo 并补充非官方/商标说明。",
   "published_at": "2026-12-27"
 }
