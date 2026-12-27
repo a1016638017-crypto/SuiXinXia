@@ -23,6 +23,8 @@ NS_ASSUME_NONNULL_BEGIN
 - (BOOL)hasAccountForKey:(NSString *)storageKey;
 - (void)saveKey:(NSString *)storageKey nickname:(NSString *)nickname cookie:(NSString *)cookie;
 - (void)removeKey:(NSString *)storageKey;
+/// 清除全部已保存的平台登录凭证（用于隐私页的本地数据清理）
+- (void)removeAllKeys;
 
 /// 校验网盘 Cookie / 令牌（同步阻塞，务必在后台线程调用）：有效返回昵称（可能为空串），无效返回 nil 并带错误说明
 - (NSString *_Nullable)validateDrive:(YXSharePlatform)platform cookie:(NSString *)cookie error:(NSError *_Nullable *_Nullable)error;

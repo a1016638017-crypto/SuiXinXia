@@ -110,6 +110,11 @@ static NSString *const kYXKeychainAccount = @"all";
     [self persist];
 }
 
+- (void)removeAllKeys {
+    @synchronized (self) { [self.accounts removeAllObjects]; }
+    SecItemDelete((__bridge CFDictionaryRef)[self query]);
+}
+
 - (NSString *)validateDrive:(YXSharePlatform)platform cookie:(NSString *)cookie error:(NSError **)error {
     NSString *trimmed = YXTrim(cookie ?: @"");
     if (trimmed.length == 0) {

@@ -138,11 +138,11 @@ static void YXAdLoadAdImage(void (^done)(NSData * _Nullable data)) {
 
 #pragma mark - 宝贝回家公益寻亲接口
 
-static NSString *YXBaobeiCacheJSONPath(void) {
-    return [YXAdCacheDirectory() stringByAppendingPathComponent:@"last_baobei.json"];
-}
-static NSString *YXBaobeiCachePhotoPath(void) {
-    return [YXAdCacheDirectory() stringByAppendingPathComponent:@"last_baobei_photo.img"];
+/// 清理旧版本可能留在磁盘上的寻亲信息/照片缓存（隐私最小化：寻亲内容只在当前内存展示，不落盘）
+static void YXAdPurgeLegacyBaobeiCache(void) {
+    NSString *dir = YXAdCacheDirectory();
+    [[NSFileManager defaultManager] removeItemAtPath:[dir stringByAppendingPathComponent:@"last_baobei.json"] error:nil];
+    [[NSFileManager defaultManager] removeItemAtPath:[dir stringByAppendingPathComponent:@"last_baobei_photo.img"] error:nil];
 }
 
 /// 从接口取一条随机寻亲信息（data 字典包含 information / contact）
@@ -461,26 +461,16 @@ typedef NS_ENUM(NSInteger, YXSplashAdKind) {
         if (!strongSelf || strongSelf->_finished) return;
         strongSelf->_fetching = NO;
         if (![data isKindOfClass:[NSDictionary class]]) {
-            // 接口失败：优先展示上次缓存的寻亲信息，没有缓存则退回全国文明库海报
-            NSData *cached = [NSData dataWithContentsOfFile:YXBaobeiCacheJSONPath()];
-            id root = cached.length ? [NSJSONSerialization JSONObjectWithData:cached options:0 error:nil] : nil;
-            if ([root isKindOfClass:[NSDictionary class]] && [root[@"information"] isKindOfClass:[NSDictionary class]]) {
-                [strongSelf renderBaobei:(NSDictionary *)root fromCache:YES];
-                return;
-            }
+            // 接口失败：不读取旧寻亲缓存，直接退回全国文明库海报
             [strongSelf switchToPosterMode];
             return;
         }
-        [strongSelf renderBaobei:data fromCache:NO];
+        [strongSelf renderBaobei:data];
     });
 }
 
-- (void)renderBaobei:(NSDictionary *)data fromCache:(BOOL)fromCache {
+- (void)renderBaobei:(NSDictionary *)data {
     _currentRecord = data;
-    if (!fromCache) {
-        NSData *json = [NSJSONSerialization dataWithJSONObject:data options:0 error:nil];
-        if (json.length) [json writeToFile:YXBaobeiCacheJSONPath() atomically:YES];
-    }
     NSDictionary *info = [data[@"information"] isKindOfClass:[NSDictionary class]] ? data[@"information"] : @{};
     NSDictionary *contact = [data[@"contact"] isKindOfClass:[NSDictionary class]] ? data[@"contact"] : @{};
 
@@ -598,7 +588,7 @@ typedef NS_ENUM(NSInteger, YXSplashAdKind) {
     [cardStack addArrangedSubview:nameLabel];
 
     UILabel *sub = [UILabel new];
-    sub.text = fromCache ? @"宝贝回家 · 公益寻人（离线缓存）" : @"宝贝回家 · 公益寻人";
+    sub.text = @"宝贝回家 · 公益寻人";
     sub.font = [UIFont systemFontOfSize:12 weight:UIFontWeightMedium];
     sub.textColor = [UIColor secondaryLabelColor];
     sub.textAlignment = NSTextAlignmentCenter;
@@ -737,7 +727,6 @@ typedef NS_ENUM(NSInteger, YXSplashAdKind) {
                 dispatch_async(dispatch_get_main_queue(), ^{
                     if (self->_finished || gen != self->_photoGeneration || !self->_currentRecord) return;
                     if (img) {
-                        if (!fromCache) [imgData writeToFile:YXBaobeiCachePhotoPath() atomically:YES];
                         UIView *heroNow = self->_baobeiStack.arrangedSubviews.firstObject;
                         UIImageView *pv = [heroNow viewWithTag:8801];
                         UIView *np = [heroNow viewWithTag:8802];
@@ -749,25 +738,10 @@ typedef NS_ENUM(NSInteger, YXSplashAdKind) {
             }];
             [task resume];
         }
-    } else {
-        // 没有照片的记录不保留旧图
-        [NSFileManager.defaultManager removeItemAtPath:YXBaobeiCachePhotoPath() error:nil];
     }
 
-    if (!fromCache) {
-        // 从接口取新数据，等照片加载完稍作展示（3 秒倒计时）
-        [self startCountdown];
-    } else {
-        // 离线缓存：若本地有缓存图就显示
-        NSData *cachedImg = [NSData dataWithContentsOfFile:YXBaobeiCachePhotoPath()];
-        UIImage *img = cachedImg.length ? YXAdImageFromData(cachedImg) : nil;
-        if (img) {
-            photoView.image = img;
-            photoView.hidden = NO;
-            noPhoto.hidden = YES;
-        }
-        [self startCountdown];
-    }
+    // 寻亲信息与照片只在当前展示期间保存在内存，不写入磁盘缓存
+    [self startCountdown];
 }
 
 static BOOL statusOK(NSURLResponse *response) {
@@ -794,7 +768,7 @@ static BOOL statusOK(NSURLResponse *response) {
             [strongSelf startCountdown];
             return;
         }
-        [strongSelf renderBaobei:data fromCache:NO];
+        [strongSelf renderBaobei:data];
     });
 }
 
@@ -838,6 +812,8 @@ static BOOL statusOK(NSURLResponse *response) {
 @end
 
 void YXAdShowSplashAd(UIViewController *rootViewController) {
+    // 每次启动都清理旧版本可能留下的寻亲磁盘缓存
+    YXAdPurgeLegacyBaobeiCache();
     if (!YXAdEnabled() || rootViewController == nil) return;
     if (rootViewController.presentedViewController != nil) return;   // 已有弹窗时不叠加
 

@@ -11,19 +11,6 @@
 #import "YXModels.h"
 #import "YXUI.h"
 
-static UIImage *YXPlatformLogoImage(NSString *key) {
-    if (key.length == 0) return nil;
-    static NSMutableDictionary<NSString *, UIImage *> *cache;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{ cache = [NSMutableDictionary dictionary]; });
-    UIImage *img = cache[key];
-    if (img) return img;
-    NSString *path = [[NSBundle mainBundle] pathForResource:key ofType:@"png" inDirectory:@"PlatformLogos"];
-    if (path.length) img = [UIImage imageWithContentsOfFile:path];
-    if (img) cache[key] = img;
-    return img;
-}
-
 @interface YXAccountCell : UITableViewCell
 @property (nonatomic, strong) UIView *iconBox;
 @property (nonatomic, strong) UIImageView *logoView;
@@ -161,17 +148,23 @@ static UIImage *YXPlatformLogoImage(NSString *key) {
                  canLogin:(BOOL)canLogin
                      tint:(UIColor *)tint {
     UIColor *brand = tint ?: YXAccentColor();
-    UIImage *logo = YXPlatformLogoImage(logoKey);
-    if (logo) {
-        self.logoView.image = logo;
+    // 平台 Logo 仅用于标识对应平台、说明兼容性，不代表官方或合作关系；找不到图标时退回中性首字标识
+    NSString *logoPath = logoKey.length ? [[NSBundle mainBundle] pathForResource:logoKey ofType:@"png" inDirectory:@"PlatformLogos"] : nil;
+    UIImage *platformLogo = logoPath ? [UIImage imageWithContentsOfFile:logoPath] : nil;
+    if (platformLogo) {
+        self.logoView.image = platformLogo;
         self.logoView.hidden = NO;
-        self.logoView.alpha = available ? 1.0 : 0.42;
         self.iconLabel.hidden = YES;
         self.iconBox.backgroundColor = [UIColor clearColor];
+        self.iconBox.layer.borderWidth = 0.5;
+        self.iconBox.layer.borderColor = [[UIColor separatorColor] colorWithAlphaComponent:0.25].CGColor;
     } else {
+        self.logoView.image = nil;
         self.logoView.hidden = YES;
         self.iconLabel.hidden = NO;
         self.iconBox.backgroundColor = available ? [brand colorWithAlphaComponent:0.14] : [UIColor tertiarySystemFillColor];
+        self.iconBox.layer.borderWidth = 0.0;
+        self.iconBox.layer.borderColor = nil;
         self.iconLabel.text = name.length ? [name substringToIndex:1] : @"?";
         self.iconLabel.textColor = available ? brand : [UIColor secondaryLabelColor];
     }
@@ -343,8 +336,10 @@ static UIImage *YXPlatformLogoImage(NSString *key) {
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
-    if (section == 0) return @"登录信息只保存在本机钥匙串，不会上传。未登录也能解析公开分享，登录后可获得更高清晰度与更多配额。";
-    if (section == 2) return @"登录网易云或 QQ 音乐会员账号后，VIP 歌曲优先用你的账号权限播放与下载；Cookie 只存本机钥匙串。未登录时仍会自动换源。";
+    NSString *logoNote = @"页面中的平台名称与图标仅用于标识对应平台、说明兼容性，不代表官方授权、合作或隶属关系；相关商标与 Logo 归各平台权利人所有。";
+    if (section == 0) return [NSString stringWithFormat:@"登录信息只保存在本机钥匙串，不会上传。未登录也能解析公开分享，登录后可获得更高清晰度与更多配额。%@", logoNote];
+    if (section == 1) return logoNote;
+    if (section == 2) return [NSString stringWithFormat:@"登录网易云或 QQ 音乐会员账号后，VIP 歌曲优先用你的账号权限播放与下载；Cookie 只存本机钥匙串。未登录时仍会自动换源。%@", logoNote];
     return nil;
 }
 

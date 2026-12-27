@@ -186,7 +186,8 @@ cp "$NATIVE/AppIcon60x60@3x.png" "$BUNDLE_DIR/"
 cp "$NATIVE/AppIcon1024.png" "$BUNDLE_DIR/"
 cp "$NATIVE/wenming_posters.json" "$BUNDLE_DIR/"       # 开屏公益海报清单（中国文明网竖版海报）
 cp "$NATIVE/reward_qr.jpg" "$BUNDLE_DIR/"              # 赞赏码图片（赞赏弹窗展示 / 保存到相册）
-cp -R "$NATIVE/PlatformLogos" "$BUNDLE_DIR/"            # 账号页各平台真实 Logo（144px PNG）
+mkdir -p "$BUNDLE_DIR/PlatformLogos"              # 平台 Logo（仅用于标识对应平台，免责声明见用户协议/许可页）
+cp "$NATIVE"/PlatformLogos/*.png "$BUNDLE_DIR/PlatformLogos/"
 cp "$NATIVE/LICENSE-AGPL-3.0.txt" "$BUNDLE_DIR/"        # 开源许可全文（云析 YunX · AGPL-3.0）
 
 echo "==> 打包 $OUT_IPA"

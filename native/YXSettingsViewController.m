@@ -10,6 +10,7 @@
 #import "YXUI.h"
 #import "YXSupportViewController.h"
 #import "YXLicensesViewController.h"
+#import "YXPrivacyViewController.h"
 #import "YXUpdateChecker.h"
 #import "YXAnnouncements.h"
 
@@ -23,7 +24,7 @@ static NSString *const kYXKeyThreads = @"defaultThreads";
 /// 版本号一律从 Info.plist 读取（CFBundleShortVersionString + CFBundleVersion），改版本只改 Info.plist 即可
 - (NSString *)versionDisplayText {
     NSDictionary *info = [[NSBundle mainBundle] infoDictionary];
-    NSString *shortVersion = [info[@"CFBundleShortVersionString"] isKindOfClass:[NSString class]] ? info[@"CFBundleShortVersionString"] : @"2.14.0";
+    NSString *shortVersion = [info[@"CFBundleShortVersionString"] isKindOfClass:[NSString class]] ? info[@"CFBundleShortVersionString"] : @"2.15.0";
     NSString *buildVersion = [info[@"CFBundleVersion"] isKindOfClass:[NSString class]] ? info[@"CFBundleVersion"] : @"";
     if (buildVersion.length > 0) return [NSString stringWithFormat:@"%@（构建 %@）· 全功能版", shortVersion, buildVersion];
     return [NSString stringWithFormat:@"%@ · 全功能版", shortVersion];
@@ -92,7 +93,7 @@ static NSString *const kYXKeyThreads = @"defaultThreads";
     if (section == 0) return 3;   // 默认线程数 / 视频、图片默认保存到相册 / 保存位置
     if (section == 1) return 1;   // 开屏公益广告开关
     if (section == 2) return 1;   // 云公告
-    if (section == 3) return 2;   // 应用反馈 / 赞赏
+    if (section == 3) return 3;   // 隐私政策 / 应用反馈 / 赞赏
     return 3;                     // 版本 / 检查更新 / 开源协议与署名
 }
 
@@ -100,7 +101,7 @@ static NSString *const kYXKeyThreads = @"defaultThreads";
     if (section == 0) return @"下载";
     if (section == 1) return @"开屏公益广告";
     if (section == 2) return @"云公告";
-    if (section == 3) return @"支持与反馈";
+    if (section == 3) return @"隐私与支持";
     return @"关于";
 }
 
@@ -115,7 +116,7 @@ static NSString *const kYXKeyThreads = @"defaultThreads";
         return @"查看开发者发布的最新云公告。";
     }
     if (section == 3) {
-        return @"「应用反馈」打开反馈问卷；「赞赏」可保存赞赏码到相册。";
+        return @"「隐私政策」说明本地信息、权限、第三方服务与你可行使的权利；「应用反馈」打开飞书问卷；「赞赏」可保存赞赏码到相册。";
     }
     NSDictionary *info = [[NSBundle mainBundle] infoDictionary];
     NSString *ver = [info[@"CFBundleShortVersionString"] isKindOfClass:[NSString class]] ? info[@"CFBundleShortVersionString"] : @"";
@@ -227,8 +228,16 @@ static NSString *const kYXKeyThreads = @"defaultThreads";
     if (indexPath.section == 3) {
         cell.selectionStyle = UITableViewCellSelectionStyleDefault;
         cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
-        cell.textLabel.text = indexPath.row == 0 ? @"应用反馈" : @"赞赏";
-        cell.imageView.image = [self symbolImage:(indexPath.row == 0 ? @"bubble.left.and.bubble.right" : @"heart")];
+        if (indexPath.row == 0) {
+            cell.textLabel.text = @"隐私政策";
+            cell.imageView.image = [self symbolImage:@"hand.raised"];
+        } else if (indexPath.row == 1) {
+            cell.textLabel.text = @"应用反馈";
+            cell.imageView.image = [self symbolImage:@"bubble.left.and.bubble.right"];
+        } else {
+            cell.textLabel.text = @"赞赏";
+            cell.imageView.image = [self symbolImage:@"heart"];
+        }
         return cell;
     }
 
@@ -286,6 +295,9 @@ static NSString *const kYXKeyThreads = @"defaultThreads";
     }
     if (indexPath.section != 3) return;
     if (indexPath.row == 0) {
+        // 隐私政策与个人信息说明
+        [self.navigationController pushViewController:[YXPrivacyViewController new] animated:YES];
+    } else if (indexPath.row == 1) {
         // 应用反馈 → 系统浏览器打开飞书问卷
         NSURL *url = [NSURL URLWithString:@"https://my.feishu.cn/share/base/form/shrcnrHlpS6q9aWECqqGcUAHddb"];
         if (url) [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:nil];

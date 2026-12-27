@@ -1,24 +1,29 @@
 //
 //  YXAgreementViewController.m
-//  随心下 —— 首次启动用户协议与免责声明
+//  随心下 —— 首次启动用户协议、隐私政策与免责声明
 //
 
 #import "YXAgreementViewController.h"
 #import "YXLicensesViewController.h"
+#import "YXPrivacyViewController.h"
 #import "YXUI.h"
 
 static NSString *const kYXAgreementAcceptedKey = @"userAgreementAcceptedVersion";
-static const NSInteger kYXAgreementCurrentVersion = 1;
+// v2：新增独立《隐私政策》并调整商标/非官方声明，需重新确认一次
+static const NSInteger kYXAgreementCurrentVersion = 2;
 
 @interface YXAgreementViewController : UIViewController
 @property (nonatomic, copy) void (^onAccepted)(void);
+@property (nonatomic, assign) BOOL hasAgreed;
+@property (nonatomic, strong) UIButton *agreeCheckButton;
+@property (nonatomic, strong) UIButton *agreeButton;
 @end
 
 @implementation YXAgreementViewController
 
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
-    // 从「开源许可与署名」返回后重新隐藏导航栏，保持协议页原布局
+    // 从「隐私政策 / 开源许可与署名」返回后重新隐藏导航栏，保持协议页原布局
     self.navigationController.navigationBarHidden = YES;
 }
 
@@ -28,8 +33,8 @@ static const NSInteger kYXAgreementCurrentVersion = 1;
 
     UILabel *title = [UILabel new];
     title.translatesAutoresizingMaskIntoConstraints = NO;
-    title.text = @"用户协议与免责声明";
-    title.font = [UIFont systemFontOfSize:28 weight:UIFontWeightBold];
+    title.text = @"用户协议与隐私政策";
+    title.font = [UIFont systemFontOfSize:27 weight:UIFontWeightBold];
     title.textColor = [UIColor labelColor];
     [self.view addSubview:title];
 
@@ -52,23 +57,52 @@ static const NSInteger kYXAgreementCurrentVersion = 1;
     textView.attributedText = [self buildAgreementText];
     [self.view addSubview:textView];
 
+    UIButton *privacyButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    privacyButton.translatesAutoresizingMaskIntoConstraints = NO;
+    [privacyButton setTitle:@"查看《隐私政策》" forState:UIControlStateNormal];
+    privacyButton.titleLabel.font = [UIFont systemFontOfSize:14 weight:UIFontWeightMedium];
+    [privacyButton addTarget:self action:@selector(onShowPrivacy) forControlEvents:UIControlEventTouchUpInside];
+
     UIButton *licensesButton = [UIButton buttonWithType:UIButtonTypeSystem];
     licensesButton.translatesAutoresizingMaskIntoConstraints = NO;
-    [licensesButton setTitle:@"查看开源许可与署名" forState:UIControlStateNormal];
+    [licensesButton setTitle:@"开源许可与署名" forState:UIControlStateNormal];
     licensesButton.titleLabel.font = [UIFont systemFontOfSize:14 weight:UIFontWeightMedium];
     [licensesButton addTarget:self action:@selector(onShowLicenses) forControlEvents:UIControlEventTouchUpInside];
-    [self.view addSubview:licensesButton];
 
-    UIButton *agreeButton = [UIButton buttonWithType:UIButtonTypeSystem];
-    agreeButton.translatesAutoresizingMaskIntoConstraints = NO;
-    [agreeButton setTitle:@"同意并继续" forState:UIControlStateNormal];
-    [agreeButton setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
-    agreeButton.titleLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightSemibold];
-    agreeButton.backgroundColor = YXAccentColor();
-    agreeButton.layer.cornerRadius = 12;
-    agreeButton.layer.cornerCurve = kCACornerCurveContinuous;
-    [agreeButton addTarget:self action:@selector(onAgree) forControlEvents:UIControlEventTouchUpInside];
-    [self.view addSubview:agreeButton];
+    UIStackView *linksRow = [[UIStackView alloc] initWithArrangedSubviews:@[privacyButton, licensesButton]];
+    linksRow.translatesAutoresizingMaskIntoConstraints = NO;
+    linksRow.axis = UILayoutConstraintAxisHorizontal;
+    linksRow.alignment = UIStackViewAlignmentCenter;
+    linksRow.distribution = UIStackViewDistributionFillEqually;
+    linksRow.spacing = 8;
+    [self.view addSubview:linksRow];
+
+    self.agreeCheckButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    self.agreeCheckButton.translatesAutoresizingMaskIntoConstraints = NO;
+    self.agreeCheckButton.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
+    self.agreeCheckButton.titleLabel.font = [UIFont systemFontOfSize:12.5 weight:UIFontWeightRegular];
+    self.agreeCheckButton.titleLabel.numberOfLines = 2;
+    self.agreeCheckButton.titleLabel.textAlignment = NSTextAlignmentLeft;
+    [self.agreeCheckButton setTitle:@"我已阅读并同意《用户协议与免责声明》和《隐私政策》" forState:UIControlStateNormal];
+    [self.agreeCheckButton setTitleColor:[UIColor secondaryLabelColor] forState:UIControlStateNormal];
+    self.agreeCheckButton.contentEdgeInsets = UIEdgeInsetsMake(0, 4, 0, 4);
+    self.agreeCheckButton.titleEdgeInsets = UIEdgeInsetsMake(0, 8, 0, -8);
+    self.agreeCheckButton.imageEdgeInsets = UIEdgeInsetsMake(0, 0, 0, 0);
+    self.agreeCheckButton.tintColor = YXAccentColor();
+    [self.agreeCheckButton addTarget:self action:@selector(onToggleAgree) forControlEvents:UIControlEventTouchUpInside];
+    [self.view addSubview:self.agreeCheckButton];
+    [self updateAgreeState];
+
+    self.agreeButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    self.agreeButton.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.agreeButton setTitle:@"同意并继续" forState:UIControlStateNormal];
+    [self.agreeButton setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
+    self.agreeButton.titleLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightSemibold];
+    self.agreeButton.backgroundColor = YXAccentColor();
+    self.agreeButton.layer.cornerRadius = 12;
+    self.agreeButton.layer.cornerCurve = kCACornerCurveContinuous;
+    [self.agreeButton addTarget:self action:@selector(onAgree) forControlEvents:UIControlEventTouchUpInside];
+    [self.view addSubview:self.agreeButton];
 
     UIButton *declineButton = [UIButton buttonWithType:UIButtonTypeSystem];
     declineButton.translatesAutoresizingMaskIntoConstraints = NO;
@@ -80,7 +114,7 @@ static const NSInteger kYXAgreementCurrentVersion = 1;
 
     UILayoutGuide *safe = self.view.safeAreaLayoutGuide;
     [NSLayoutConstraint activateConstraints:@[
-        [title.topAnchor constraintEqualToAnchor:safe.topAnchor constant:18],
+        [title.topAnchor constraintEqualToAnchor:safe.topAnchor constant:16],
         [title.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:20],
         [title.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-20],
 
@@ -88,25 +122,47 @@ static const NSInteger kYXAgreementCurrentVersion = 1;
         [sub.leadingAnchor constraintEqualToAnchor:title.leadingAnchor],
         [sub.trailingAnchor constraintEqualToAnchor:title.trailingAnchor],
 
-        [textView.topAnchor constraintEqualToAnchor:sub.bottomAnchor constant:14],
+        [textView.topAnchor constraintEqualToAnchor:sub.bottomAnchor constant:12],
         [textView.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:16],
         [textView.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-16],
-        [textView.bottomAnchor constraintEqualToAnchor:licensesButton.topAnchor constant:-8],
+        [textView.bottomAnchor constraintEqualToAnchor:linksRow.topAnchor constant:-8],
 
-        [licensesButton.centerXAnchor constraintEqualToAnchor:safe.centerXAnchor],
-        [licensesButton.bottomAnchor constraintEqualToAnchor:agreeButton.topAnchor constant:-8],
-        [licensesButton.heightAnchor constraintEqualToConstant:24],
+        [linksRow.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:20],
+        [linksRow.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-20],
+        [linksRow.heightAnchor constraintEqualToConstant:24],
+        [linksRow.bottomAnchor constraintEqualToAnchor:self.agreeCheckButton.topAnchor constant:-6],
 
-        [agreeButton.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:20],
-        [agreeButton.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-20],
-        [agreeButton.bottomAnchor constraintEqualToAnchor:declineButton.topAnchor constant:-6],
-        [agreeButton.heightAnchor constraintEqualToConstant:48],
+        [self.agreeCheckButton.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:18],
+        [self.agreeCheckButton.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-18],
+        [self.agreeCheckButton.heightAnchor constraintGreaterThanOrEqualToConstant:38],
+        [self.agreeCheckButton.bottomAnchor constraintEqualToAnchor:self.agreeButton.topAnchor constant:-8],
+
+        [self.agreeButton.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:20],
+        [self.agreeButton.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-20],
+        [self.agreeButton.bottomAnchor constraintEqualToAnchor:declineButton.topAnchor constant:-2],
+        [self.agreeButton.heightAnchor constraintEqualToConstant:48],
 
         [declineButton.centerXAnchor constraintEqualToAnchor:safe.centerXAnchor],
-        [declineButton.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor constant:-8],
+        [declineButton.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor constant:-6],
         [declineButton.heightAnchor constraintEqualToConstant:32],
         [declineButton.widthAnchor constraintGreaterThanOrEqualToConstant:90],
     ]];
+}
+
+- (void)updateAgreeState {
+    UIImage *img = nil;
+    if (@available(iOS 13.0, *)) {
+        UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:17 weight:UIImageSymbolWeightMedium];
+        img = [UIImage systemImageNamed:(self.hasAgreed ? @"checkmark.square.fill" : @"square") withConfiguration:cfg];
+    }
+    [self.agreeCheckButton setImage:img forState:UIControlStateNormal];
+    self.agreeButton.enabled = self.hasAgreed;
+    self.agreeButton.alpha = self.hasAgreed ? 1.0 : 0.45;
+}
+
+- (void)onToggleAgree {
+    self.hasAgreed = !self.hasAgreed;
+    [self updateAgreeState];
 }
 
 - (NSAttributedString *)buildAgreementText {
@@ -136,42 +192,55 @@ static const NSInteger kYXAgreementCurrentVersion = 1;
     addHeading(@"二、合法使用与平台规则");
     addBody(@"请在使用本应用时遵守所在地区法律法规及各平台用户协议，仅对你有权访问、下载或已获得合法授权的内容进行操作。本应用不提供任何付费内容破解、绕过权限或规避技术保护措施的功能；会员或受权限限制的内容需你本人拥有合法账号与相应权限。你应自行承担使用本应用产生的全部责任。");
 
-    addHeading(@"三、开源许可与第三方声明");
+    addHeading(@"三、隐私与个人信息保护");
+    addBody(@"我们重视你的隐私：平台登录 Cookie 仅保存在本机钥匙串；下载记录、设置与缓存仅保存在本机；相册权限仅用于保存你主动下载的内容及赞赏码，不读取相册；开发者不设自有服务器收集你的个人信息。第三方平台、GitHub 公告/更新、公益寻亲接口及飞书反馈问卷的处理规则、你的查阅/删除/撤回同意权利和未成年人保护说明，详见《隐私政策》。");
+
+    addHeading(@"四、开源许可与第三方声明");
     addBody(@"本应用基于开源项目「云析 YunX」修改并以 GNU AGPL-3.0-or-later 许可发布，完整对应源码随安装包提供，也可向开发者索取；再分发或修改后提供网络服务时须继续遵守 AGPL-3.0 并保留许可与署名。其他开源项目、公益素材与平台接口的版权归属见「开源许可与署名」页面。");
 
-    addHeading(@"四、无担保与免责");
-    addBody(@"本应用按“现状”提供，不对可用性、准确性、完整性或适用性作任何明示或默示保证；因使用或无法使用本应用造成的任何直接或间接损失，开发者不承担责任。本应用与各视频、网盘、音乐平台及公益机构无隶属或合作关系，所有商标与内容版权归其权利人所有。如你认为本应用内容侵犯了你的合法权益，请联系开发者处理。");
+    addHeading(@"五、无担保、商标与免责");
+    addBody(@"本应用按“现状”提供，不对可用性、准确性、完整性或适用性作任何明示或默示保证；因使用或无法使用本应用造成的任何直接或间接损失，开发者不承担责任。本应用与各视频、网盘、音乐平台及公益机构无隶属、授权或合作关系；页面中的平台名称与图标（Logo）仅用于标识对应平台、说明兼容性，不代表官方授权或合作，相关商标与 Logo 归各平台权利人所有。如你认为本应用内容侵犯了你的合法权益，请通过「设置 › 应用反馈」联系开发者处理。");
 
-    addHeading(@"五、协议的接受");
-    addBody(@"点击「同意并继续」即表示你已阅读、理解并同意以上全部条款；如不同意，请勿使用本应用并关闭 App。");
+    addHeading(@"六、协议的接受");
+    addBody(@"勾选同意并点击「同意并继续」即表示你已阅读、理解并同意《用户协议与免责声明》与《隐私政策》的全部内容；如不同意，请勿使用本应用并关闭 App。");
     return out;
 }
 
-- (void)onShowLicenses {
+- (void)pushController:(UIViewController *)vc closeTitle:(NSString *)closeTitle {
     UINavigationController *nav = self.navigationController;
     if (nav) {
-        // 压入当前导航栈并显示系统导航栏，这样顶部自带「返回」按钮，不会卡在许可页
         self.navigationItem.backButtonTitle = @"返回";
         nav.navigationBarHidden = NO;
-        [nav pushViewController:[YXLicensesViewController new] animated:YES];
+        [nav pushViewController:vc animated:YES];
         return;
     }
-    // 兜底：没有导航栈时包一层导航控制器，并补一个关闭按钮
-    YXLicensesViewController *licenses = [YXLicensesViewController new];
-    licenses.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"返回"
-                                                                                 style:UIBarButtonItemStylePlain
-                                                                                target:self
-                                                                                action:@selector(onCloseLicenses)];
-    UINavigationController *newNav = [[UINavigationController alloc] initWithRootViewController:licenses];
+    vc.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:closeTitle style:UIBarButtonItemStylePlain target:self action:@selector(onClosePushed)];
+    UINavigationController *newNav = [[UINavigationController alloc] initWithRootViewController:vc];
     newNav.modalPresentationStyle = UIModalPresentationFullScreen;
     [self presentViewController:newNav animated:YES completion:nil];
 }
 
-- (void)onCloseLicenses {
+- (void)onClosePushed {
     [self dismissViewControllerAnimated:YES completion:nil];
 }
 
+- (void)onShowPrivacy {
+    [self pushController:[YXPrivacyViewController new] closeTitle:@"返回"];
+}
+
+- (void)onShowLicenses {
+    [self pushController:[YXLicensesViewController new] closeTitle:@"返回"];
+}
+
 - (void)onAgree {
+    if (!self.hasAgreed) {
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"请先勾选同意"
+                                                                       message:@"请先阅读并勾选同意《用户协议与免责声明》和《隐私政策》后再继续。"
+                                                                preferredStyle:UIAlertControllerStyleAlert];
+        [alert addAction:[UIAlertAction actionWithTitle:@"知道了" style:UIAlertActionStyleDefault handler:nil]];
+        [self presentViewController:alert animated:YES completion:nil];
+        return;
+    }
     [[NSUserDefaults standardUserDefaults] setInteger:kYXAgreementCurrentVersion forKey:kYXAgreementAcceptedKey];
     [[NSUserDefaults standardUserDefaults] synchronize];
     void (^done)(void) = self.onAccepted;
@@ -193,7 +262,7 @@ static const NSInteger kYXAgreementCurrentVersion = 1;
 
 - (void)onDecline {
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"需要同意才能使用"
-                                                                   message:@"请阅读并同意《用户协议与免责声明》后再使用本应用；如不同意，请关闭 App。"
+                                                                   message:@"请阅读并同意《用户协议与免责声明》和《隐私政策》后再使用本应用；如不同意，请关闭 App。"
                                                             preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:@"返回查看" style:UIAlertActionStyleCancel handler:nil]];
     [self presentViewController:alert animated:YES completion:nil];

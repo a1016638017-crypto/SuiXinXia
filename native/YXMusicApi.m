@@ -497,7 +497,7 @@ static NSString *const kYXUA = @"Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Ma
         [NSURLQueryItem queryItemWithName:@"pagesize" value:@"20"],
         [NSURLQueryItem queryItemWithName:@"showtype" value:@"1"],
     ]];
-    [self fetchURL:url headers:@{@"User-Agent": @"Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)", @"Referer": @"http://m.kugou.com/"} completion:^(NSData *data, NSInteger status, NSString *error) {
+    [self fetchURL:url headers:@{@"User-Agent": @"Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)", @"Referer": @"https://m.kugou.com/"} completion:^(NSData *data, NSInteger status, NSString *error) {
         if (error.length) { completion(nil, error); return; }
         NSDictionary *json = [self jsonFromData:data];
         NSArray *list = [json[@"data"][@"info"] isKindOfClass:[NSArray class]] ? json[@"data"][@"info"] : nil;
@@ -527,11 +527,11 @@ static NSString *const kYXUA = @"Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Ma
 
 + (void)kugouPlayURLForHash:(NSString *)hash completion:(void (^)(NSString *urlString, NSString *error))completion {
     if (hash.length == 0) { completion(nil, @"缺少酷狗歌曲 hash"); return; }
-    NSURL *url = [self urlWithBase:@"http://m.kugou.com/app/i/getSongInfo.php" items:@[
+    NSURL *url = [self urlWithBase:@"https://m.kugou.com/app/i/getSongInfo.php" items:@[
         [NSURLQueryItem queryItemWithName:@"cmd" value:@"playInfo"],
         [NSURLQueryItem queryItemWithName:@"hash" value:hash],
     ]];
-    NSMutableDictionary *headers = [NSMutableDictionary dictionaryWithDictionary:@{@"Referer": @"http://m.kugou.com/"}];
+    NSMutableDictionary *headers = [NSMutableDictionary dictionaryWithDictionary:@{@"Referer": @"https://m.kugou.com/"}];
     NSString *cookie = YXMusicAccountCookie(@"kugou");
     if (cookie.length) headers[@"Cookie"] = cookie;
     [self fetchURL:url headers:headers completion:^(NSData *data, NSInteger status, NSString *error) {
@@ -543,7 +543,7 @@ static NSString *const kYXUA = @"Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Ma
 }
 
 + (void)kugouLyricForHash:(NSString *)hash durationMs:(double)durationMs completion:(void (^)(NSString *lrc))completion {
-    NSURL *url = [self urlWithBase:@"http://krcs.kugou.com/search" items:@[
+    NSURL *url = [self urlWithBase:@"https://krcs.kugou.com/search" items:@[
         [NSURLQueryItem queryItemWithName:@"ver" value:@"1"],
         [NSURLQueryItem queryItemWithName:@"client" value:@"mobi"],
         [NSURLQueryItem queryItemWithName:@"man" value:@"yes"],
@@ -558,7 +558,7 @@ static NSString *const kYXUA = @"Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Ma
         NSString *cid = [self str:c[@"id"]];
         NSString *key = [self str:c[@"accesskey"]];
         if (cid.length == 0 || key.length == 0) { completion(nil); return; }
-        NSURL *dl = [self urlWithBase:@"http://lyrics.kugou.com/download" items:@[
+        NSURL *dl = [self urlWithBase:@"https://lyrics.kugou.com/download" items:@[
             [NSURLQueryItem queryItemWithName:@"ver" value:@"1"],
             [NSURLQueryItem queryItemWithName:@"client" value:@"pc"],
             [NSURLQueryItem queryItemWithName:@"id" value:cid],
@@ -676,7 +676,7 @@ static NSString *const kYXUA = @"Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Ma
 #pragma mark - 酷我
 
 + (void)searchKuwo:(NSString *)q completion:(void (^)(NSArray *songs, NSString *error))completion {
-    NSURL *url = [self urlWithBase:@"http://search.kuwo.cn/r.s" items:@[
+    NSURL *url = [self urlWithBase:@"https://search.kuwo.cn/r.s" items:@[
         [NSURLQueryItem queryItemWithName:@"all" value:q],
         [NSURLQueryItem queryItemWithName:@"ft" value:@"music"],
         [NSURLQueryItem queryItemWithName:@"itemset" value:@"web_2013"],
@@ -686,7 +686,7 @@ static NSString *const kYXUA = @"Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Ma
         [NSURLQueryItem queryItemWithName:@"rformat" value:@"json"],
         [NSURLQueryItem queryItemWithName:@"encoding" value:@"utf8"],
     ]];
-    [self fetchURL:url headers:@{@"Referer": @"http://www.kuwo.cn/"} completion:^(NSData *data, NSInteger status, NSString *error) {
+    [self fetchURL:url headers:@{@"Referer": @"https://www.kuwo.cn/"} completion:^(NSData *data, NSInteger status, NSString *error) {
         if (error.length) { completion(nil, error); return; }
         NSString *txt = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
         if (txt.length == 0) txt = [[NSString alloc] initWithData:data encoding:CFStringConvertEncodingToNSStringEncoding(kCFStringEncodingGB_18030_2000)];
@@ -742,7 +742,7 @@ static NSString *const kYXUA = @"Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Ma
         [NSURLQueryItem queryItemWithName:@"response" value:@"url"],
         [NSURLQueryItem queryItemWithName:@"rid" value:rid],
     ]];
-    [self fetchURL:url headers:@{@"Referer": @"http://www.kuwo.cn/"} completion:^(NSData *data, NSInteger status, NSString *error) {
+    [self fetchURL:url headers:@{@"Referer": @"https://www.kuwo.cn/"} completion:^(NSData *data, NSInteger status, NSString *error) {
         if (error.length) { completion(nil, error); return; }
         NSString *s = [[[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] ?: @"" stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
         if ([s hasPrefix:@"http"]) completion(s, nil); else completion(nil, @"酷我没有返回可用地址");
@@ -752,8 +752,8 @@ static NSString *const kYXUA = @"Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Ma
 + (void)kuwoLyricForRid:(NSString *)rid completion:(void (^)(NSString *lrc))completion {
     NSString *num = rid;
     if ([num hasPrefix:@"MUSIC_"]) num = [num substringFromIndex:6];
-    NSURL *url = [self urlWithBase:@"http://m.kuwo.cn/newh5/singles/songinfoandlrc" items:@[[NSURLQueryItem queryItemWithName:@"musicId" value:num]]];
-    [self fetchURL:url headers:@{@"Referer": @"http://www.kuwo.cn/"} completion:^(NSData *data, NSInteger status, NSString *error) {
+    NSURL *url = [self urlWithBase:@"https://m.kuwo.cn/newh5/singles/songinfoandlrc" items:@[[NSURLQueryItem queryItemWithName:@"musicId" value:num]]];
+    [self fetchURL:url headers:@{@"Referer": @"https://www.kuwo.cn/"} completion:^(NSData *data, NSInteger status, NSString *error) {
         if (error.length) { completion(nil); return; }
         NSDictionary *json = [self jsonFromData:data];
         NSArray *list = [json[@"data"][@"lrclist"] isKindOfClass:[NSArray class]] ? json[@"data"][@"lrclist"] : @[];
@@ -1054,8 +1054,8 @@ static NSString *const kYXUA = @"Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Ma
     NSString *rid = [self firstMatch:@"play_detail/(\\d+)" inString:url group:1];
     if (rid.length == 0) rid = [self firstMatch:@"[?&](?:rid|musicId)=(\\d+)" inString:url group:1];
     if (rid.length == 0) { finish(nil, nil, @"无法从酷我链接里识别歌曲 ID"); return; }
-    NSURL *u = [self urlWithBase:@"http://m.kuwo.cn/newh5/singles/songinfoandlrc" items:@[[NSURLQueryItem queryItemWithName:@"musicId" value:rid]]];
-    [self fetchURL:u headers:@{@"Referer": @"http://www.kuwo.cn/"} completion:^(NSData *data, NSInteger status, NSString *error) {
+    NSURL *u = [self urlWithBase:@"https://m.kuwo.cn/newh5/singles/songinfoandlrc" items:@[[NSURLQueryItem queryItemWithName:@"musicId" value:rid]]];
+    [self fetchURL:u headers:@{@"Referer": @"https://www.kuwo.cn/"} completion:^(NSData *data, NSInteger status, NSString *error) {
         if (error.length) { finish(nil, nil, error); return; }
         NSDictionary *json = [self jsonFromData:data];
         NSDictionary *info = [json[@"data"][@"songinfo"] isKindOfClass:[NSDictionary class]] ? json[@"data"][@"songinfo"] : nil;

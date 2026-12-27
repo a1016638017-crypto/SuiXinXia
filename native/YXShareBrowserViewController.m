@@ -13,19 +13,6 @@
 
 #pragma mark - 小工具
 
-static UIImage *YXShareLogoImage(NSString *key) {
-    if (key.length == 0) return nil;
-    static NSMutableDictionary<NSString *, UIImage *> *cache;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{ cache = [NSMutableDictionary dictionary]; });
-    UIImage *img = cache[key];
-    if (img) return img;
-    NSString *path = [[NSBundle mainBundle] pathForResource:key ofType:@"png" inDirectory:@"PlatformLogos"];
-    if (path.length) img = [UIImage imageWithContentsOfFile:path];
-    if (img) cache[key] = img;
-    return img;
-}
-
 static NSString *YXShareFileKey(YXShareFile *file) {
     if (file.fileId.length) return file.fileId;
     return [NSString stringWithFormat:@"%@#%d", file.name ?: @"", file.isDir ? 1 : 0];
@@ -507,24 +494,25 @@ static void YXShareFileVisual(YXShareFile *file, NSString **outSymbol, UIColor *
     logoBox.backgroundColor = [platformTint colorWithAlphaComponent:0.13];
     [card addSubview:logoBox];
 
-    UIImage *logo = YXShareLogoImage(YXSharePlatformKey(self.session.platform));
-    UIImageView *logoView = [[UIImageView alloc] initWithImage:logo];
+    // 平台 Logo 仅用于标识当前分享所属平台，不代表官方或合作关系；缺失时退回系统中性图标
+    UIImageView *logoView = [UIImageView new];
     logoView.translatesAutoresizingMaskIntoConstraints = NO;
-    logoView.contentMode = UIViewContentModeScaleAspectFit;
-    logoView.layer.cornerRadius = 8;
-    logoView.clipsToBounds = YES;
-    if (logo) {
-        [logoBox addSubview:logoView];
+    NSString *platformKey = YXSharePlatformKey(self.session.platform);
+    NSString *logoPath = platformKey.length ? [[NSBundle mainBundle] pathForResource:platformKey ofType:@"png" inDirectory:@"PlatformLogos"] : nil;
+    UIImage *platformLogo = logoPath ? [UIImage imageWithContentsOfFile:logoPath] : nil;
+    if (platformLogo) {
+        logoView.image = platformLogo;
+        logoView.contentMode = UIViewContentModeScaleAspectFill;
+        logoView.layer.cornerRadius = 9;
+        logoView.layer.cornerCurve = kCACornerCurveContinuous;
+        logoView.clipsToBounds = YES;
     } else {
-        UIImageView *fallback = [UIImageView new];
-        fallback.translatesAutoresizingMaskIntoConstraints = NO;
-        fallback.image = [UIImage systemImageNamed:@"externaldrive.fill"
+        logoView.image = [UIImage systemImageNamed:@"externaldrive.fill"
                             withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:22 weight:UIImageSymbolWeightMedium]];
-        fallback.tintColor = platformTint;
-        fallback.contentMode = UIViewContentModeScaleAspectFit;
-        [logoBox addSubview:fallback];
-        logoView = fallback;
+        logoView.tintColor = platformTint;
+        logoView.contentMode = UIViewContentModeScaleAspectFit;
     }
+    [logoBox addSubview:logoView];
 
     self.headerTitleLabel = [UILabel new];
     self.headerTitleLabel.translatesAutoresizingMaskIntoConstraints = NO;
