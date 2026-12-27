@@ -1,13 +1,13 @@
 {
-  "latest_version": "2.10.10",
+  "latest_version": "2.11.0",
   "minimum_version": "0",
   "force": false,
   "enabled": true,
   "download_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/latest",
-  "ipa_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/download/v2.10.10/SuiXinXia-v2.10.10-unsigned.ipa",
-  "ipa_name": "SuiXinXia-v2.10.10-unsigned.ipa",
-  "ipa_size": 945774,
-  "ipa_sha256": "c0fa110cd17671d7914fd2f52e9b803587874c61d1bda5c263b78a409db4642e",
-  "release_notes": "开发者验证密钥新增强度要求：至少 64 个字符，必须同时包含数字、大写字母、小写字母和特殊符号；验证仍在云端进行。",
+  "ipa_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/download/v2.11.0/SuiXinXia-v2.11.0-unsigned.ipa",
+  "ipa_name": "SuiXinXia-v2.11.0-unsigned.ipa",
+  "ipa_size": 947712,
+  "ipa_sha256": "42624102cba389818e88ef35d65f1839eef6fba7362b8a0508c1ccd95e154535",
+  "release_notes": "开发者验证改为独立密钥文件与云端校验值对比，不再需要填写 GitHub Token；通过后可新增/删除云公告。",
   "published_at": "2026-12-27"
 }

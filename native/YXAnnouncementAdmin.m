@@ -2,18 +2,23 @@
 //  YXAnnouncementAdmin.m
 //  随心下 —— 云公告开发者管理
 //
-//  云端验证方式（不内嵌任何密钥）：
-//    1. 把密钥文件内容作为 Bearer Token 发给 GitHub API /user，由云端确认令牌有效且属于开发者账号；
-//    2. 再确认该密钥可访问 SuiXinXia 仓库的 announcements.json；
-//    3. 验证通过后，App 通过 GitHub Contents API 读取最新公告并覆盖写入。
-//  开发者验证密钥可以是 GitHub Personal Access Token（需有本仓库 Contents 读写权限）。
+//  云端验证方式（App 内不内置明文密钥）：
+//    GitHub 仓库根目录 developer_auth.json 保存：
+//      - key_sha256：开发者密钥文件的 SHA-256 校验值（云端对比用）
+//      - token_encrypted：用密钥派生密钥 AES-256-CBC 加密后的仓库发布令牌
+//    App 选择本地密钥文件后，计算 SHA-256 并拉取云端校验值对比；
+//    对比一致则用本地密钥解密出发布令牌，再通过 GitHub Contents API 写入 announcements.json。
+//  以后更换密钥只需更新云端 developer_auth.json 并分发新密钥文件，无需重新打包 App。
 //
 
 #import "YXAnnouncementAdmin.h"
+#import <CommonCrypto/CommonDigest.h>
+#import <CommonCrypto/CommonCryptor.h>
 
-static NSString *const kYXAdminRepoAPI = @"https://api.github.com/repos/a1016638017-crypto/SuiXinXia";
 static NSString *const kYXAdminContentsURL = @"https://api.github.com/repos/a1016638017-crypto/SuiXinXia/contents/announcements.json";
-static NSString *const kYXAdminAllowedLogin = @"a1016638017-crypto";
+static NSString *const kYXAdminRawBase = @"https://raw.githubusercontent.com/a1016638017-crypto/SuiXinXia/";
+static NSString *const kYXAdminAtomURL = @"https://github.com/a1016638017-crypto/SuiXinXia/commits/main.atom";
+static NSString *const kYXAdminAuthPath = @"developer_auth.json";
 
 @interface YXAnnouncementAdmin ()
 @property (nonatomic, copy, readwrite, nullable) NSString *verifiedToken;
@@ -122,6 +127,95 @@ static NSString *const kYXAdminAllowedLogin = @"a1016638017-crypto";
     else dispatch_async(dispatch_get_main_queue(), block);
 }
 
+- (NSData *)sha256Data:(NSData *)data {
+    if (!data) return nil;
+    unsigned char digest[CC_SHA256_DIGEST_LENGTH];
+    CC_SHA256(data.bytes, (CC_LONG)data.length, digest);
+    return [NSData dataWithBytes:digest length:CC_SHA256_DIGEST_LENGTH];
+}
+
+- (NSString *)hexStringFromData:(NSData *)data {
+    if (!data) return @"";
+    const unsigned char *bytes = data.bytes;
+    NSMutableString *hex = [NSMutableString stringWithCapacity:data.length * 2];
+    for (NSUInteger i = 0; i < data.length; i++) {
+        [hex appendFormat:@"%02x", bytes[i]];
+    }
+    return hex.copy;
+}
+
+- (nullable NSData *)aesDecryptData:(NSData *)cipher key:(NSData *)key iv:(NSData *)iv {
+    if (cipher.length == 0 || key.length != kCCKeySizeAES256 || iv.length != kCCBlockSizeAES128) return nil;
+    NSMutableData *out = [NSMutableData dataWithLength:cipher.length + kCCBlockSizeAES128];
+    size_t outLength = 0;
+    CCCryptorStatus status = CCCrypt(kCCDecrypt, kCCAlgorithmAES, kCCOptionPKCS7Padding,
+                                     key.bytes, kCCKeySizeAES256, iv.bytes,
+                                     cipher.bytes, cipher.length,
+                                     out.mutableBytes, out.length, &outLength);
+    if (status != kCCSuccess) return nil;
+    out.length = outLength;
+    return out.copy;
+}
+
+static NSString *YXAdminLatestCommitSHA(NSData *data) {
+    if (![data isKindOfClass:[NSData class]] || data.length == 0) return nil;
+    NSString *text = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+    if (text.length == 0) return nil;
+    NSRegularExpression *regex = [NSRegularExpression regularExpressionWithPattern:@"Commit/([0-9a-f]{40})" options:0 error:nil];
+    NSTextCheckingResult *match = [regex firstMatchInString:text options:0 range:NSMakeRange(0, text.length)];
+    if (!match || match.numberOfRanges < 2) return nil;
+    return [text substringWithRange:[match rangeAtIndex:1]];
+}
+
+- (void)fetchDeveloperAuthJSONWithCompletion:(void (^)(NSDictionary * _Nullable obj, NSString * _Nullable errorMessage))completion {
+    NSMutableURLRequest *atomReq = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:kYXAdminAtomURL]];
+    atomReq.cachePolicy = NSURLRequestReloadIgnoringLocalCacheData;
+    atomReq.timeoutInterval = 8;
+    [atomReq setValue:@"application/atom+xml, application/xml" forHTTPHeaderField:@"Accept"];
+    [atomReq setValue:@"SuiXinXia" forHTTPHeaderField:@"User-Agent"];
+
+    __weak typeof(self) weakSelf = self;
+    [[self.session dataTaskWithRequest:atomReq
+        completionHandler:^(NSData * _Nullable atomData, NSURLResponse * _Nullable atomResponse, NSError * _Nullable atomError) {
+        YXAnnouncementAdmin *strongSelf = weakSelf;
+        if (!strongSelf) return;
+        NSHTTPURLResponse *atomHTTP = [atomResponse isKindOfClass:[NSHTTPURLResponse class]] ? (NSHTTPURLResponse *)atomResponse : nil;
+        NSString *sha = nil;
+        if (!atomError && (!atomHTTP || (atomHTTP.statusCode >= 200 && atomHTTP.statusCode < 300))) {
+            sha = YXAdminLatestCommitSHA(atomData);
+        }
+        NSString *ts = [NSString stringWithFormat:@"%.0f", [[NSDate date] timeIntervalSince1970] * 1000];
+        NSString *urlString = sha.length > 0
+            ? [NSString stringWithFormat:@"%@%@/%@", kYXAdminRawBase, sha, kYXAdminAuthPath]
+            : [NSString stringWithFormat:@"%@main/%@?t=%@", kYXAdminRawBase, kYXAdminAuthPath, ts];
+        NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:urlString]];
+        req.cachePolicy = NSURLRequestReloadIgnoringLocalCacheData;
+        req.timeoutInterval = 10;
+        [req setValue:@"application/json" forHTTPHeaderField:@"Accept"];
+        [req setValue:@"SuiXinXia" forHTTPHeaderField:@"User-Agent"];
+        [[strongSelf.session dataTaskWithRequest:req
+            completionHandler:^(NSData * _Nullable data, NSURLResponse * _Nullable response, NSError * _Nullable error) {
+            YXAnnouncementAdmin *innerSelf = weakSelf;
+            if (!innerSelf) return;
+            NSHTTPURLResponse *http = [response isKindOfClass:[NSHTTPURLResponse class]] ? (NSHTTPURLResponse *)response : nil;
+            if (error) {
+                [innerSelf notify:^{ completion(nil, @"无法连接云端密钥配置，请检查网络后重试"); }];
+                return;
+            }
+            if (!http || http.statusCode < 200 || http.statusCode >= 300) {
+                [innerSelf notify:^{ completion(nil, [NSString stringWithFormat:@"读取云端密钥配置失败（HTTP %ld）", (long)(http ? http.statusCode : 0)]); }];
+                return;
+            }
+            id obj = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+            if (![obj isKindOfClass:[NSDictionary class]]) {
+                [innerSelf notify:^{ completion(nil, @"云端密钥配置格式异常"); }];
+                return;
+            }
+            [innerSelf notify:^{ completion((NSDictionary *)obj, nil); }];
+        }] resume];
+    }] resume];
+}
+
 #pragma mark - 云端验证
 
 - (void)verifyKey:(NSString *)key
@@ -138,60 +232,59 @@ static NSString *const kYXAdminAllowedLogin = @"a1016638017-crypto";
         return;
     }
 
+    NSData *keyData = [clean dataUsingEncoding:NSUTF8StringEncoding];
+    NSData *keyHashData = [self sha256Data:keyData];
+    NSString *keyHashHex = [self hexStringFromData:keyHashData];
     __weak typeof(self) weakSelf = self;
-    NSURLRequest *userReq = [self requestWithURL:@"https://api.github.com/user" method:@"GET" token:clean bodyData:nil];
-    [[self.session dataTaskWithRequest:userReq
-        completionHandler:^(NSData * _Nullable data, NSURLResponse * _Nullable response, NSError * _Nullable error) {
+    [self fetchDeveloperAuthJSONWithCompletion:^(NSDictionary * _Nullable config, NSString * _Nullable configError) {
         YXAnnouncementAdmin *strongSelf = weakSelf;
         if (!strongSelf) return;
-        NSHTTPURLResponse *http = [response isKindOfClass:[NSHTTPURLResponse class]] ? (NSHTTPURLResponse *)response : nil;
-        if (error) {
-            [strongSelf notify:^{ completion(NO, @"无法连接云端验证服务，请检查网络后重试"); }];
+        if (!config) {
+            completion(NO, configError ?: @"无法读取云端密钥配置");
             return;
         }
-        if (http && http.statusCode == 401) {
-            [strongSelf notify:^{ completion(NO, @"开发者验证密钥无效或已过期"); }];
+        NSString *cloudHash = [config[@"key_sha256"] isKindOfClass:[NSString class]] ? [(NSString *)config[@"key_sha256"] lowercaseString] : @"";
+        NSString *ivB64 = [config[@"iv"] isKindOfClass:[NSString class]] ? (NSString *)config[@"iv"] : @"";
+        NSString *cipherB64 = [config[@"token_encrypted"] isKindOfClass:[NSString class]] ? (NSString *)config[@"token_encrypted"] : @"";
+        if (cloudHash.length != 64 || ivB64.length == 0 || cipherB64.length == 0) {
+            completion(NO, @"云端密钥配置异常");
             return;
         }
-        if (!http || http.statusCode < 200 || http.statusCode >= 300) {
-            NSString *msg = [strongSelf errorMessageFromData:data fallback:[NSString stringWithFormat:@"云端验证失败（HTTP %ld）", (long)(http ? http.statusCode : 0)]];
-            [strongSelf notify:^{ completion(NO, msg); }];
+        if (![cloudHash isEqualToString:keyHashHex]) {
+            completion(NO, @"开发者验证密钥不正确");
             return;
         }
-        id userObj = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
-        NSString *login = [userObj isKindOfClass:[NSDictionary class]] ? ((NSDictionary *)userObj)[@"login"] : nil;
-        if (![login isKindOfClass:[NSString class]] || login.length == 0) {
-            [strongSelf notify:^{ completion(NO, @"云端未返回有效的开发者身份"); }];
+        NSData *iv = [[NSData alloc] initWithBase64EncodedString:ivB64 options:NSDataBase64DecodingIgnoreUnknownCharacters];
+        NSData *cipher = [[NSData alloc] initWithBase64EncodedString:cipherB64 options:NSDataBase64DecodingIgnoreUnknownCharacters];
+        NSData *plain = [strongSelf aesDecryptData:cipher key:keyHashData iv:iv];
+        NSString *token = plain ? [[NSString alloc] initWithData:plain encoding:NSUTF8StringEncoding] : nil;
+        token = [token stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        if (token.length == 0) {
+            completion(NO, @"云端发布凭证解密失败");
             return;
         }
-        if ([login caseInsensitiveCompare:kYXAdminAllowedLogin] != NSOrderedSame) {
-            [strongSelf notify:^{ completion(NO, @"该密钥不属于开发者账号"); }];
-            return;
-        }
-
-        // 第二次云端校验：确认密钥可以访问云公告仓库文件
-        NSURLRequest *repoReq = [strongSelf requestWithURL:[kYXAdminContentsURL stringByAppendingString:@"?ref=main"]
-                                                    method:@"GET"
-                                                     token:clean
-                                                  bodyData:nil];
-        [[strongSelf.session dataTaskWithRequest:repoReq
-            completionHandler:^(NSData * _Nullable repoData, NSURLResponse * _Nullable repoResponse, NSError * _Nullable repoError) {
+        // 向云端确认解密出的发布凭证仍可访问公告文件
+        NSURLRequest *checkReq = [strongSelf requestWithURL:[kYXAdminContentsURL stringByAppendingString:@"?ref=main"]
+                                                     method:@"GET"
+                                                      token:token
+                                                   bodyData:nil];
+        [[strongSelf.session dataTaskWithRequest:checkReq
+            completionHandler:^(NSData * _Nullable checkData, NSURLResponse * _Nullable checkResponse, NSError * _Nullable checkError) {
             YXAnnouncementAdmin *innerSelf = weakSelf;
             if (!innerSelf) return;
-            NSHTTPURLResponse *repoHTTP = [repoResponse isKindOfClass:[NSHTTPURLResponse class]] ? (NSHTTPURLResponse *)repoResponse : nil;
-            if (repoError) {
+            NSHTTPURLResponse *http = [checkResponse isKindOfClass:[NSHTTPURLResponse class]] ? (NSHTTPURLResponse *)checkResponse : nil;
+            if (checkError) {
                 [innerSelf notify:^{ completion(NO, @"无法连接云端仓库，请检查网络后重试"); }];
                 return;
             }
-            if (!repoHTTP || repoHTTP.statusCode < 200 || repoHTTP.statusCode >= 300) {
-                NSString *msg = [innerSelf errorMessageFromData:repoData fallback:@"该密钥无权访问云公告仓库"];
-                [innerSelf notify:^{ completion(NO, msg); }];
+            if (!http || http.statusCode < 200 || http.statusCode >= 300) {
+                [innerSelf notify:^{ completion(NO, @"云端发布凭证无效或已过期，请联系开发者更新云端密钥配置"); }];
                 return;
             }
-            innerSelf.verifiedToken = clean;
+            innerSelf.verifiedToken = token;
             [innerSelf notify:^{ completion(YES, nil); }];
         }] resume];
-    }] resume];
+    }];
 }
 
 #pragma mark - 读取 / 覆盖云端公告文件
