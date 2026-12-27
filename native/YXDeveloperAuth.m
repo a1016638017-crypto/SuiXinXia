@@ -36,8 +36,38 @@ static YXDeveloperAuth *gYXDeveloperAuth = nil;
     gYXDeveloperAuth.presenter = viewController;
     gYXDeveloperAuth.completion = completion;
 
+    // 验证成功过的密钥保存在钥匙串；App 升级 / 重启后先自动用云端校验值复核，通过则无需再次选择文件
+    NSString *savedKey = [[YXAnnouncementAdmin shared] savedDeveloperKey];
+    if (savedKey.length > 0) {
+        __weak typeof(gYXDeveloperAuth) weakAuth = gYXDeveloperAuth;
+        [[YXAnnouncementAdmin shared] verifyKey:savedKey completion:^(BOOL success, NSString * _Nullable message) {
+            YXDeveloperAuth *strongAuth = weakAuth;
+            if (!strongAuth) return;
+            if (success) {
+                [strongAuth finishWithSuccess:YES message:nil];
+                return;
+            }
+            NSString *msg = message ?: @"";
+            if ([msg containsString:@"密钥不正确"] || [msg containsString:@"配置异常"] || [msg containsString:@"解密失败"]) {
+                [[YXAnnouncementAdmin shared] clearSavedDeveloperKey];
+                [strongAuth showPickAlertWithMessage:[NSString stringWithFormat:@"已保存的开发者密钥已失效：%@\n请重新选择密钥文件。", msg]];
+            } else {
+                [strongAuth showPickAlertWithMessage:[NSString stringWithFormat:@"自动验证失败：%@\n可以重试或重新选择密钥文件。", msg.length ? msg : @"请重试"]];
+            }
+        }];
+        return;
+    }
+    [gYXDeveloperAuth showPickAlertWithMessage:@"请选择开发者验证密钥文件。\nApp 会读取云端保存的校验值进行对比，正确即可通过；验证状态会安全保存在本机，升级后无需重复验证。"];
+}
+
+- (void)showPickAlertWithMessage:(NSString *)message {
+    UIViewController *vc = self.presenter;
+    if (!vc) {
+        [self finishWithSuccess:NO message:@"页面已关闭"];
+        return;
+    }
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"开发者身份验证"
-                                                                   message:@"请选择开发者验证密钥文件。\nApp 会读取云端保存的校验值进行对比，正确即可通过；验证状态仅保留在本次运行中。"
+                                                                   message:message
                                                             preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:@"选择密钥文件" style:UIAlertActionStyleDefault handler:^(UIAlertAction * _Nonnull action) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.28 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
@@ -47,7 +77,7 @@ static YXDeveloperAuth *gYXDeveloperAuth = nil;
     [alert addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:^(UIAlertAction * _Nonnull action) {
         [gYXDeveloperAuth finishWithSuccess:NO message:@"已取消开发者验证"];
     }]];
-    [viewController presentViewController:alert animated:YES completion:nil];
+    [vc presentViewController:alert animated:YES completion:nil];
 }
 
 - (void)presentPicker {

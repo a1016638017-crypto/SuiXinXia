@@ -14,11 +14,15 @@
 #import "YXAnnouncementAdmin.h"
 #import <CommonCrypto/CommonDigest.h>
 #import <CommonCrypto/CommonCryptor.h>
+#import <Security/Security.h>
 
 static NSString *const kYXAdminContentsURL = @"https://api.github.com/repos/a1016638017-crypto/SuiXinXia/contents/announcements.json";
 static NSString *const kYXAdminRawBase = @"https://raw.githubusercontent.com/a1016638017-crypto/SuiXinXia/";
 static NSString *const kYXAdminAtomURL = @"https://github.com/a1016638017-crypto/SuiXinXia/commits/main.atom";
 static NSString *const kYXAdminAuthPath = @"developer_auth.json";
+static NSString *const kYXAdminKeychainService = @"com.suixinxia.app.developer";
+static NSString *const kYXAdminKeychainAccount = @"developer_key";
+static NSString *const kYXAdminKeychainTokenAccount = @"developer_token";
 
 @interface YXAnnouncementAdmin ()
 @property (nonatomic, copy, readwrite, nullable) NSString *verifiedToken;
@@ -44,6 +48,7 @@ static NSString *const kYXAdminAuthPath = @"developer_auth.json";
         cfg.timeoutIntervalForResource = 30;
         cfg.requestCachePolicy = NSURLRequestReloadIgnoringLocalCacheData;
         _session = [NSURLSession sessionWithConfiguration:cfg];
+        _verifiedToken = [self savedDeveloperToken];
     }
     return self;
 }
@@ -54,6 +59,120 @@ static NSString *const kYXAdminAuthPath = @"developer_auth.json";
 
 - (void)clearVerification {
     self.verifiedToken = nil;
+    [self clearSavedDeveloperToken];
+}
+
+- (BOOL)hasSavedVerification {
+    return [self savedDeveloperToken].length > 0 || [self savedDeveloperKey].length > 0;
+}
+
+- (nullable NSString *)savedDeveloperKey {
+    NSDictionary *query = @{
+        (__bridge id)kSecClass: (__bridge id)kSecClassGenericPassword,
+        (__bridge id)kSecAttrService: kYXAdminKeychainService,
+        (__bridge id)kSecAttrAccount: kYXAdminKeychainAccount,
+        (__bridge id)kSecReturnData: @YES,
+        (__bridge id)kSecMatchLimit: (__bridge id)kSecMatchLimitOne,
+    };
+    CFTypeRef result = NULL;
+    OSStatus status = SecItemCopyMatching((__bridge CFDictionaryRef)query, &result);
+    if (status != errSecSuccess || !result) return nil;
+    NSData *data = (__bridge_transfer NSData *)result;
+    if (![data isKindOfClass:[NSData class]]) return nil;
+    NSString *key = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+    key = [key stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    return key.length ? key : nil;
+}
+
+- (void)saveDeveloperKey:(NSString *)key {
+    if (key.length == 0) return;
+    NSData *data = [key dataUsingEncoding:NSUTF8StringEncoding];
+    NSDictionary *query = @{
+        (__bridge id)kSecClass: (__bridge id)kSecClassGenericPassword,
+        (__bridge id)kSecAttrService: kYXAdminKeychainService,
+        (__bridge id)kSecAttrAccount: kYXAdminKeychainAccount,
+    };
+    SecItemDelete((__bridge CFDictionaryRef)query);
+    NSMutableDictionary *add = [query mutableCopy];
+    add[(__bridge id)kSecValueData] = data;
+    add[(__bridge id)kSecAttrAccessible] = (__bridge id)kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly;
+    SecItemAdd((__bridge CFDictionaryRef)add, NULL);
+}
+
+- (void)clearSavedDeveloperKey {
+    NSDictionary *query = @{
+        (__bridge id)kSecClass: (__bridge id)kSecClassGenericPassword,
+        (__bridge id)kSecAttrService: kYXAdminKeychainService,
+        (__bridge id)kSecAttrAccount: kYXAdminKeychainAccount,
+    };
+    SecItemDelete((__bridge CFDictionaryRef)query);
+}
+
+- (nullable NSString *)savedDeveloperToken {
+    NSDictionary *query = @{
+        (__bridge id)kSecClass: (__bridge id)kSecClassGenericPassword,
+        (__bridge id)kSecAttrService: kYXAdminKeychainService,
+        (__bridge id)kSecAttrAccount: kYXAdminKeychainTokenAccount,
+        (__bridge id)kSecReturnData: @YES,
+        (__bridge id)kSecMatchLimit: (__bridge id)kSecMatchLimitOne,
+    };
+    CFTypeRef result = NULL;
+    OSStatus status = SecItemCopyMatching((__bridge CFDictionaryRef)query, &result);
+    if (status != errSecSuccess || !result) return nil;
+    NSData *data = (__bridge_transfer NSData *)result;
+    if (![data isKindOfClass:[NSData class]]) return nil;
+    NSString *token = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+    token = [token stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    return token.length ? token : nil;
+}
+
+- (void)saveDeveloperToken:(NSString *)token {
+    if (token.length == 0) return;
+    NSData *data = [token dataUsingEncoding:NSUTF8StringEncoding];
+    NSDictionary *query = @{
+        (__bridge id)kSecClass: (__bridge id)kSecClassGenericPassword,
+        (__bridge id)kSecAttrService: kYXAdminKeychainService,
+        (__bridge id)kSecAttrAccount: kYXAdminKeychainTokenAccount,
+    };
+    SecItemDelete((__bridge CFDictionaryRef)query);
+    NSMutableDictionary *add = [query mutableCopy];
+    add[(__bridge id)kSecValueData] = data;
+    add[(__bridge id)kSecAttrAccessible] = (__bridge id)kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly;
+    SecItemAdd((__bridge CFDictionaryRef)add, NULL);
+}
+
+- (void)clearSavedDeveloperToken {
+    NSDictionary *query = @{
+        (__bridge id)kSecClass: (__bridge id)kSecClassGenericPassword,
+        (__bridge id)kSecAttrService: kYXAdminKeychainService,
+        (__bridge id)kSecAttrAccount: kYXAdminKeychainTokenAccount,
+    };
+    SecItemDelete((__bridge CFDictionaryRef)query);
+}
+
+- (void)restoreVerificationWithCompletion:(void (^)(BOOL))completion {
+    if (!completion) return;
+    if (self.verifiedToken.length > 0) {
+        completion(YES);
+        return;
+    }
+    NSString *token = [self savedDeveloperToken];
+    if (token.length > 0) {
+        self.verifiedToken = token;
+        completion(YES);
+        return;
+    }
+    NSString *key = [self savedDeveloperKey];
+    if (key.length == 0) {
+        completion(NO);
+        return;
+    }
+    [self verifyKey:key completion:^(BOOL success, NSString * _Nullable message) {
+        if (!success && [message isEqualToString:@"开发者验证密钥不正确"]) {
+            [self clearSavedDeveloperKey];
+        }
+        completion(success);
+    }];
 }
 
 - (NSString *)cleanKey:(NSString *)raw {
@@ -282,6 +401,8 @@ static NSString *YXAdminLatestCommitSHA(NSData *data) {
                 return;
             }
             innerSelf.verifiedToken = token;
+            [innerSelf saveDeveloperKey:clean];
+            [innerSelf saveDeveloperToken:token];
             [innerSelf notify:^{ completion(YES, nil); }];
         }] resume];
     }];
@@ -501,6 +622,155 @@ static NSString *YXAdminLatestCommitSHA(NSData *data) {
         [list removeObjectAtIndex:(NSUInteger)found];
         doc[@"announcements"] = list;
         [strongSelf putDocument:doc token:token sha:sha message:@"chore: delete cloud announcement" completion:completion];
+    }];
+}
+
+- (void)updateAnnouncementWithId:(NSString *)announcementId
+                           title:(NSString *)title
+                         authors:(nullable NSArray<NSString *> *)authors
+                            time:(nullable NSString *)time
+                            body:(NSString *)body
+                          pinned:(BOOL)pinned
+                      completion:(void (^)(BOOL, NSData * _Nullable, NSString * _Nullable))completion {
+    if (!completion) return;
+    if (announcementId.length == 0) {
+        completion(NO, nil, @"当前公告缺少标识，无法编辑");
+        return;
+    }
+    NSString *cleanTitle = [title stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    NSString *cleanBody = body ?: @"";
+    if (cleanTitle.length == 0) {
+        completion(NO, nil, @"请填写公告标题");
+        return;
+    }
+    if ([cleanBody stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]].length == 0) {
+        completion(NO, nil, @"请填写公告正文");
+        return;
+    }
+    if (!self.isVerified) {
+        completion(NO, nil, @"请先验证开发者身份");
+        return;
+    }
+    NSString *token = self.verifiedToken;
+    __weak typeof(self) weakSelf = self;
+    [self fetchRemoteDocumentWithToken:token completion:^(NSMutableDictionary * _Nullable doc, NSString * _Nullable sha, NSString * _Nullable errorMessage) {
+        YXAnnouncementAdmin *strongSelf = weakSelf;
+        if (!strongSelf) return;
+        if (!doc || sha.length == 0) {
+            completion(NO, nil, errorMessage ?: @"读取云端公告失败");
+            return;
+        }
+        NSMutableArray *list = [doc[@"announcements"] mutableCopy];
+        NSInteger found = -1;
+        for (NSUInteger i = 0; i < list.count; i++) {
+            id item = list[i];
+            if ([item isKindOfClass:[NSDictionary class]] && [((NSDictionary *)item)[@"id"] isEqual:announcementId]) {
+                found = (NSInteger)i;
+                break;
+            }
+        }
+        if (found < 0) {
+            completion(NO, nil, @"云端未找到这条公告，可能已被删除");
+            return;
+        }
+        if (pinned) {
+            NSInteger pinnedCount = 0;
+            for (NSUInteger i = 0; i < list.count; i++) {
+                if ((NSInteger)i == found) continue;
+                id item = list[i];
+                if (![item isKindOfClass:[NSDictionary class]]) continue;
+                id p = ((NSDictionary *)item)[@"pinned"];
+                BOOL isPinned = NO;
+                if ([p isKindOfClass:[NSNumber class]]) isPinned = [p boolValue];
+                else if ([p isKindOfClass:[NSString class]]) {
+                    NSString *pText = [(NSString *)p lowercaseString];
+                    isPinned = [pText isEqualToString:@"true"] || [pText isEqualToString:@"1"];
+                }
+                if (isPinned) pinnedCount++;
+            }
+            if (pinnedCount >= 3) {
+                completion(NO, nil, @"最多只能置顶 3 条公告，请先取消其他公告的置顶");
+                return;
+            }
+        }
+        NSMutableDictionary *updated = [((NSDictionary *)list[(NSUInteger)found]) mutableCopy];
+        updated[@"title"] = cleanTitle;
+        updated[@"body"] = cleanBody;
+        NSString *cleanTime = [time stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        if (authors.count > 0) updated[@"authors"] = authors;
+        else [updated removeObjectForKey:@"authors"];
+        if (cleanTime.length > 0) updated[@"time"] = cleanTime;
+        else [updated removeObjectForKey:@"time"];
+        if (pinned) updated[@"pinned"] = @YES;
+        else [updated removeObjectForKey:@"pinned"];
+        // 保留原有 id / published_at 等字段
+        list[(NSUInteger)found] = updated;
+        doc[@"announcements"] = list;
+        [strongSelf putDocument:doc token:token sha:sha message:@"chore: edit cloud announcement" completion:completion];
+    }];
+}
+
+- (void)setAnnouncementPinned:(BOOL)pinned
+               announcementId:(NSString *)announcementId
+                   completion:(void (^)(BOOL, NSData * _Nullable, NSString * _Nullable))completion {
+    if (!completion) return;
+    if (announcementId.length == 0) {
+        completion(NO, nil, @"当前公告缺少标识，无法修改置顶状态");
+        return;
+    }
+    if (!self.isVerified) {
+        completion(NO, nil, @"请先验证开发者身份");
+        return;
+    }
+    NSString *token = self.verifiedToken;
+    __weak typeof(self) weakSelf = self;
+    [self fetchRemoteDocumentWithToken:token completion:^(NSMutableDictionary * _Nullable doc, NSString * _Nullable sha, NSString * _Nullable errorMessage) {
+        YXAnnouncementAdmin *strongSelf = weakSelf;
+        if (!strongSelf) return;
+        if (!doc || sha.length == 0) {
+            completion(NO, nil, errorMessage ?: @"读取云端公告失败");
+            return;
+        }
+        NSMutableArray *list = [doc[@"announcements"] mutableCopy];
+        NSInteger found = -1;
+        for (NSUInteger i = 0; i < list.count; i++) {
+            id item = list[i];
+            if ([item isKindOfClass:[NSDictionary class]] && [((NSDictionary *)item)[@"id"] isEqual:announcementId]) {
+                found = (NSInteger)i;
+                break;
+            }
+        }
+        if (found < 0) {
+            completion(NO, nil, @"云端未找到这条公告，可能已被删除");
+            return;
+        }
+        if (pinned) {
+            NSInteger pinnedCount = 0;
+            for (NSUInteger i = 0; i < list.count; i++) {
+                if ((NSInteger)i == found) continue;
+                id item = list[i];
+                if (![item isKindOfClass:[NSDictionary class]]) continue;
+                id p = ((NSDictionary *)item)[@"pinned"];
+                BOOL isPinned = NO;
+                if ([p isKindOfClass:[NSNumber class]]) isPinned = [p boolValue];
+                else if ([p isKindOfClass:[NSString class]]) {
+                    NSString *pText = [(NSString *)p lowercaseString];
+                    isPinned = [pText isEqualToString:@"true"] || [pText isEqualToString:@"1"];
+                }
+                if (isPinned) pinnedCount++;
+            }
+            if (pinnedCount >= 3) {
+                completion(NO, nil, @"最多只能置顶 3 条公告，请先取消其他公告的置顶");
+                return;
+            }
+        }
+        NSMutableDictionary *updated = [((NSDictionary *)list[(NSUInteger)found]) mutableCopy];
+        if (pinned) updated[@"pinned"] = @YES;
+        else [updated removeObjectForKey:@"pinned"];
+        list[(NSUInteger)found] = updated;
+        doc[@"announcements"] = list;
+        NSString *message = pinned ? @"chore: pin cloud announcement" : @"chore: unpin cloud announcement";
+        [strongSelf putDocument:doc token:token sha:sha message:message completion:completion];
     }];
 }
 

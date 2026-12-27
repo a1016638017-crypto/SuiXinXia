@@ -1,8 +1,15 @@
-# 随心下 · 纯 Objective-C 全功能版 v2.12.0（Linux 交叉编译直出未签名 IPA）
+# 随心下 · 纯 Objective-C 全功能版 v2.13.0（Linux 交叉编译直出未签名 IPA）
 
 > 源码仓库：https://github.com/a1016638017-crypto/SuiXinXia （公开仓库，AGPL-3.0-or-later；完整源码同时随安装包附带「随心下-ObjC版源码.zip」）
 >
-> 版本号：`CFBundleShortVersionString = 2.11.0`，`CFBundleVersion = 47`（定义在 `native/Info.plist`；App 内「设置 › 版本」直接读取 Info.plist 显示，不再写死）。以后升版本只改 `Info.plist` 这两个字段即可。
+> 版本号：`CFBundleShortVersionString = 2.13.0`，`CFBundleVersion = 48`（定义在 `native/Info.plist`；App 内「设置 › 版本」直接读取 Info.plist 显示，不再写死）。以后升版本只改 `Info.plist` 这两个字段即可。
+
+## v2.13.0 更新（云公告界面、编辑整合与验证状态保留）
+
+- 新增 / 编辑云公告页面重做为卡片式表单：标题、作者、时间、正文、置顶开关分组展示，正文支持多行输入与占位提示，底部「发布公告 / 保存修改」按钮跟随键盘。
+- 公告详情页右上角由删除按钮改为「编辑」：点击后（已通过开发者验证会自动恢复）进入编辑页，可修改标题 / 作者 / 时间 / 正文 / 是否置顶，也可在编辑页内删除当前公告；编辑置顶时排除当前公告自身，仍最多 3 条置顶。
+- 开发者验证结果与密钥写入钥匙串，App 重启或升级后自动恢复验证状态，无需重新选择密钥文件。
+- 版本号 `2.13.0`（构建 `48`）。
 
 ## v2.12.0 更新（云公告置顶）
 
