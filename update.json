@@ -1,7 +1,7 @@
 {
   "latest_version": "2.15.0",
-  "minimum_version": "0",
-  "force": false,
+  "minimum_version": "2.15.0",
+  "force": true,
   "enabled": true,
   "download_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/latest",
   "ipa_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/download/v2.15.0/SuiXinXia-v2.15.0-unsigned.ipa",
