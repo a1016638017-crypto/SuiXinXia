@@ -16,6 +16,12 @@ static const NSInteger kYXAgreementCurrentVersion = 1;
 
 @implementation YXAgreementViewController
 
+- (void)viewWillAppear:(BOOL)animated {
+    [super viewWillAppear:animated];
+    // 从「开源许可与署名」返回后重新隐藏导航栏，保持协议页原布局
+    self.navigationController.navigationBarHidden = YES;
+}
+
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.view.backgroundColor = [UIColor systemBackgroundColor];
@@ -142,9 +148,27 @@ static const NSInteger kYXAgreementCurrentVersion = 1;
 }
 
 - (void)onShowLicenses {
-    UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:[YXLicensesViewController new]];
-    nav.modalPresentationStyle = UIModalPresentationFullScreen;
-    [self presentViewController:nav animated:YES completion:nil];
+    UINavigationController *nav = self.navigationController;
+    if (nav) {
+        // 压入当前导航栈并显示系统导航栏，这样顶部自带「返回」按钮，不会卡在许可页
+        self.navigationItem.backButtonTitle = @"返回";
+        nav.navigationBarHidden = NO;
+        [nav pushViewController:[YXLicensesViewController new] animated:YES];
+        return;
+    }
+    // 兜底：没有导航栈时包一层导航控制器，并补一个关闭按钮
+    YXLicensesViewController *licenses = [YXLicensesViewController new];
+    licenses.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"返回"
+                                                                                 style:UIBarButtonItemStylePlain
+                                                                                target:self
+                                                                                action:@selector(onCloseLicenses)];
+    UINavigationController *newNav = [[UINavigationController alloc] initWithRootViewController:licenses];
+    newNav.modalPresentationStyle = UIModalPresentationFullScreen;
+    [self presentViewController:newNav animated:YES completion:nil];
+}
+
+- (void)onCloseLicenses {
+    [self dismissViewControllerAnimated:YES completion:nil];
 }
 
 - (void)onAgree {

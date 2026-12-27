@@ -1,13 +1,18 @@
-# 随心下 · 纯 Objective-C 全功能版 v2.8.9（Linux 交叉编译直出未签名 IPA）
+# 随心下 · 纯 Objective-C 全功能版 v2.8.10（Linux 交叉编译直出未签名 IPA）
 
 > 源码仓库：https://github.com/a1016638017-crypto/SuiXinXia （当前为私有仓库，AGPL-3.0-or-later；完整源码随安装包附带「随心下-ObjC版源码.zip」）
 >
-> 版本号：`CFBundleShortVersionString = 2.8.9`，`CFBundleVersion = 27`（定义在 `native/Info.plist`；App 内「设置 › 版本」直接读取 Info.plist 显示，不再写死）。以后升版本只改 `Info.plist` 这两个字段即可。
+> 版本号：`CFBundleShortVersionString = 2.8.10`，`CFBundleVersion = 28`（定义在 `native/Info.plist`；App 内「设置 › 版本」直接读取 Info.plist 显示，不再写死）。以后升版本只改 `Info.plist` 这两个字段即可。
 
 ## v2.8.7 更新（宝贝回家开屏 5 秒自动跳过）
 
 - 开屏公益广告按来源区分停留时长：全国文明库海报仍为 3 秒自动跳过，宝贝回家公益寻亲全屏页改为 5 秒自动跳过（右上角「跳过 N」倒计时同步显示 5 秒，点按钮仍可立即跳过）。
 - 版本号 `2.8.7`（构建 `25`）。
+
+## v2.8.10 更新（修复协议页进入开源许可后无法返回）
+
+- 首次启动《用户协议与免责声明》点击「查看开源许可与署名」改为在当前导航栈中压入并显示系统导航栏，顶部带「返回」按钮；返回协议页后自动恢复隐藏导航栏。不再需要大退 App。
+- 版本号 `2.8.10`（构建 `28`）。
 
 ## v2.8.9 更新（法律合规与开源许可完善）
 
