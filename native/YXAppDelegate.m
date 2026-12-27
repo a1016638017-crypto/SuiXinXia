@@ -105,11 +105,17 @@
     self.window.rootViewController = tab;
     [self.window makeKeyAndVisible];
 
+    // 大退重进时若仍处于强制更新锁定（旧版本未更新）：立即切到「下载」页并保持底部标签栏锁定
+    [[YXUpdateChecker shared] enforcePersistedForceUpdateLockIfNeeded];
+
     // 首次启动先展示用户协议与免责声明（同意后记住，不再重复弹）；随后展示开屏公益广告
     dispatch_async(dispatch_get_main_queue(), ^{
         YXPresentFirstLaunchAgreementIfNeeded(tab, ^{
-            // 开屏公益广告：全国文明库海报（3 秒跳过）与宝贝回家公益寻亲（5 秒跳过）交替展示（可在「设置 › 开屏公益广告」关闭）
-            YXAdShowSplashAd(tab);
+            // 强制更新锁定状态下跳过开屏公益广告，直接停留在下载页等待更新
+            if (![[YXUpdateChecker shared] isForceUpdateLocked]) {
+                // 开屏公益广告：全国文明库海报（3 秒跳过）与宝贝回家公益寻亲（5 秒跳过）交替展示（可在「设置 › 开屏公益广告」关闭）
+                YXAdShowSplashAd(tab);
+            }
             // 云端更新检查：延迟 1 秒自动检查一次，并监听回前台；3 秒超时/失败静默跳过
             [[YXUpdateChecker shared] start];
         });

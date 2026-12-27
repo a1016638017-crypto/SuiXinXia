@@ -1,8 +1,15 @@
-# 随心下 · 纯 Objective-C 全功能版 v2.10.3（Linux 交叉编译直出未签名 IPA）
+# 随心下 · 纯 Objective-C 全功能版 v2.10.4（Linux 交叉编译直出未签名 IPA）
 
 > 源码仓库：https://github.com/a1016638017-crypto/SuiXinXia （公开仓库，AGPL-3.0-or-later；完整源码同时随安装包附带「随心下-ObjC版源码.zip」）
 >
-> 版本号：`CFBundleShortVersionString = 2.10.3`，`CFBundleVersion = 38`（定义在 `native/Info.plist`；App 内「设置 › 版本」直接读取 Info.plist 显示，不再写死）。以后升版本只改 `Info.plist` 这两个字段即可。
+> 版本号：`CFBundleShortVersionString = 2.10.4`，`CFBundleVersion = 39`（定义在 `native/Info.plist`；App 内「设置 › 版本」直接读取 Info.plist 显示，不再写死）。以后升版本只改 `Info.plist` 这两个字段即可。
+
+## v2.10.4 更新（强制更新锁定下载页）
+
+- 检测到强制更新后立即切换到「下载」标签页，并锁定底部标签栏：不能再切到解析 / 音乐 / 账号 / 设置等其他页面。
+- 点击「立即更新」开始下载更新包后继续保持锁定；下载失败或校验失败时在锁定页提供「重试」入口。
+- 强制更新目标版本持久化保存：大退重进 App 仍会回到下载页并保持锁定（此时跳过开屏公益广告），直到安装的新版本达到目标版本后自动解除锁定并恢复正常使用。
+- 版本号 `2.10.4`（构建 `39`）。
 
 ## v2.10.3 更新（全新心形下载图标）
 

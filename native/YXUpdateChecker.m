@@ -8,6 +8,7 @@
 //
 
 #import "YXUpdateChecker.h"
+#import "YXAppDelegate.h"
 #import "YXDownloadManager.h"
 #import "YXUI.h"
 #import <UIKit/UIKit.h>
@@ -24,6 +25,7 @@ static NSString *const kYXReleaseAPI =
 
 static NSString *const kYXLastPromptVersionKey = @"YXUpdateLastPromptVersion";
 static NSString *const kYXLastPromptTimeKey    = @"YXUpdateLastPromptTime";
+static NSString *const kYXForcedTargetVersionKey = @"YXUpdateForcedTargetVersion";
 
 static const NSTimeInterval kYXNetworkTimeout         = 3.0;
 static const NSTimeInterval kYXOptionalPromptInterval = 24 * 60 * 60;
@@ -36,6 +38,7 @@ static const NSTimeInterval kYXAutoCheckCooldown      = 5.0;
 @property (nonatomic, assign) BOOL finishObserverRegistered;
 @property (nonatomic, weak) UIAlertController *visibleAlert;
 @property (nonatomic, assign) BOOL waitingForHost;
+@property (nonatomic, assign) BOOL forceUpdateLocked;
 @end
 
 @implementation YXUpdateChecker
@@ -68,6 +71,8 @@ static const NSTimeInterval kYXAutoCheckCooldown      = 5.0;
     static dispatch_once_t startOnce;
     dispatch_once(&startOnce, ^{
         [self ensureFinishObserver];
+        // 启动时先恢复上次强制更新的锁屏状态（若当前版本仍未达到目标版本），再发起云端检查
+        [self enforcePersistedForceUpdateLockIfNeeded];
         // 延迟 1 秒，避免和启动动画/首屏加载抢焦点
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)),
                        dispatch_get_main_queue(), ^{
@@ -124,9 +129,15 @@ static const NSTimeInterval kYXAutoCheckCooldown      = 5.0;
             dispatch_async(dispatch_get_main_queue(), ^{
                 self.checking = NO;
                 if (!apiInfo) {
-                    // 两次都失败或超时：自动检查静默跳过；手动检查给一句提示
+                    // 两次都失败或超时：普通情况自动检查静默跳过；手动检查给一句提示
+                    // 但如果当前处于强制更新锁定状态，必须给出「重试」入口，避免用户被锁在下载页却无路可走
+                    BOOL forceLocked = [self hasPendingForcedTarget];
                     if (manual && completion) {
                         completion(@"暂时无法连接更新服务，请稍后再试");
+                    }
+                    if (forceLocked && !manual) {
+                        [self showForceRetryAlertWithTitle:@"需要更新后才能继续使用"
+                                                   message:@"暂时无法连接更新服务，请检查网络后重试。"];
                     }
                     return;
                 }
@@ -222,6 +233,100 @@ static const NSTimeInterval kYXAutoCheckCooldown      = 5.0;
         }] resume];
 }
 
+#pragma mark - 强制更新锁定（持久化 + 切到下载页 + 禁用其他标签页）
+
+- (NSString *)currentAppVersion {
+    return [NSBundle mainBundle].infoDictionary[@"CFBundleShortVersionString"] ?: @"0";
+}
+
+- (UITabBarController *)rootTabBarController {
+    UIWindow *keyWindow = nil;
+    for (UIWindow *w in UIApplication.sharedApplication.windows) {
+        if (w.isKeyWindow) { keyWindow = w; break; }
+    }
+    UIViewController *root = keyWindow.rootViewController;
+    if ([root isKindOfClass:UITabBarController.class]) return (UITabBarController *)root;
+    // 个别时机 keyWindow 尚未切换完成时，回退到 AppDelegate 的 window
+    id<UIApplicationDelegate> delegate = UIApplication.sharedApplication.delegate;
+    if ([delegate isKindOfClass:YXAppDelegate.class]) {
+        UIWindow *fallbackWindow = ((YXAppDelegate *)delegate).window;
+        if ([fallbackWindow.rootViewController isKindOfClass:UITabBarController.class]) {
+            return (UITabBarController *)fallbackWindow.rootViewController;
+        }
+    }
+    return nil;
+}
+
+- (BOOL)hasPendingForcedTarget {
+    NSString *target = [[NSUserDefaults standardUserDefaults] stringForKey:kYXForcedTargetVersionKey];
+    if (target.length == 0) return NO;
+    NSString *current = [self currentAppVersion];
+    return [current compare:target options:NSNumericSearch] == NSOrderedAscending;
+}
+
+/// 应用或解除强制更新锁定：锁定时立即选中「下载」标签页并禁用底部标签栏点击，直到版本更新后才会解除
+- (void)setForceUpdateLocked:(BOOL)locked {
+    self.forceUpdateLocked = locked;
+    UITabBarController *tab = [self rootTabBarController];
+    if (!tab) return;
+    if (locked) {
+        tab.selectedIndex = 2; // 下载页
+    }
+    tab.tabBar.userInteractionEnabled = !locked;
+    tab.tabBar.alpha = locked ? 0.55 : 1.0; // 灰显底部标签栏，明确提示当前已被锁定
+}
+
+- (void)activateForceUpdateLockForTargetVersion:(NSString *)targetVersion {
+    if (targetVersion.length == 0) return;
+    // 已有更高或相等的目标版本时不降低目标版本
+    NSString *stored = [[NSUserDefaults standardUserDefaults] stringForKey:kYXForcedTargetVersionKey];
+    if (stored.length && [stored compare:targetVersion options:NSNumericSearch] == NSOrderedDescending) {
+        targetVersion = stored;
+    }
+    [[NSUserDefaults standardUserDefaults] setObject:targetVersion forKey:kYXForcedTargetVersionKey];
+    [[NSUserDefaults standardUserDefaults] synchronize];
+    if (![NSThread isMainThread]) {
+        dispatch_async(dispatch_get_main_queue(), ^{ [self setForceUpdateLocked:YES]; });
+    } else {
+        [self setForceUpdateLocked:YES];
+    }
+}
+
+- (void)clearForceUpdateLock {
+    [[NSUserDefaults standardUserDefaults] removeObjectForKey:kYXForcedTargetVersionKey];
+    [[NSUserDefaults standardUserDefaults] synchronize];
+    if (![NSThread isMainThread]) {
+        dispatch_async(dispatch_get_main_queue(), ^{ [self setForceUpdateLocked:NO]; });
+    } else {
+        [self setForceUpdateLocked:NO];
+    }
+}
+
+- (void)enforcePersistedForceUpdateLockIfNeeded {
+    if (![NSThread isMainThread]) {
+        dispatch_async(dispatch_get_main_queue(), ^{ [self enforcePersistedForceUpdateLockIfNeeded]; });
+        return;
+    }
+    NSString *target = [[NSUserDefaults standardUserDefaults] stringForKey:kYXForcedTargetVersionKey];
+    if (target.length == 0) {
+        // 没有持久化强制更新要求时确保标签栏处于可用状态
+        if (self.forceUpdateLocked) [self setForceUpdateLocked:NO];
+        return;
+    }
+    NSString *current = [self currentAppVersion];
+    if ([current compare:target options:NSNumericSearch] != NSOrderedAscending) {
+        // 当前版本已经达到或超过强制更新目标版本：解除锁定，恢复正常使用
+        [self clearForceUpdateLock];
+    } else {
+        // 当前仍是旧版本（例如大退重进）：继续锁定在下载页
+        [self setForceUpdateLocked:YES];
+    }
+}
+
+- (BOOL)isForceUpdateLocked {
+    return self.forceUpdateLocked;
+}
+
 #pragma mark - 版本判断与弹窗
 
 - (BOOL)version:(NSString *)newer isNewerThan:(NSString *)current {
@@ -248,11 +353,19 @@ static const NSTimeInterval kYXAutoCheckCooldown      = 5.0;
     BOOL belowMin = [self version:minVer isNewerThan:current];
 
     if (!hasNew && !belowMin) {
+        // 已经是最新版本：解除任何历史强制更新锁定，恢复正常使用
+        [self enforcePersistedForceUpdateLockIfNeeded];
         if (manual && completion) completion(@"已是最新版本");
         return;
     }
 
     BOOL force = belowMin || [info[@"force"] boolValue];
+    if (force) {
+        // 强制更新：立即切到「下载」页并锁定底部标签栏，且在用户点击「立即更新」前就保持锁定，
+        // 防止用户切到其他页面绕过更新；目标版本持久化，便于大退重进后继续锁定。
+        NSString *target = latest.length ? latest : minVer;
+        [self activateForceUpdateLockForTargetVersion:target];
+    }
 
     // 可选更新节流：同一版本 24 小时内只自动提醒一次；手动检查不受限
     if (!force && !manual) {
@@ -395,7 +508,7 @@ static const NSTimeInterval kYXAutoCheckCooldown      = 5.0;
                         if (url && url.scheme.length > 0) {
                             [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:nil];
                         } else {
-                            [weakSelf showSimpleAlert:@"无法获取更新" message:@"版本清单没有提供安装包直链，请稍后重试。"];
+                            [weakSelf showUpdateFailureAlertWithTitle:@"无法获取更新" message:@"版本清单没有提供安装包直链，请稍后重试。"];
                         }
                     }
                 });
@@ -406,7 +519,7 @@ static const NSTimeInterval kYXAutoCheckCooldown      = 5.0;
         if (url && url.scheme.length > 0) {
             [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:nil];
         } else {
-            [self showSimpleAlert:@"无法获取更新" message:@"版本清单没有提供安装包直链，请稍后重试。"];
+            [self showUpdateFailureAlertWithTitle:@"无法获取更新" message:@"版本清单没有提供安装包直链，请稍后重试。"];
         }
         return;
     }
@@ -448,8 +561,8 @@ static const NSTimeInterval kYXAutoCheckCooldown      = 5.0;
             __strong typeof(weakSelf) selfRef = weakSelf;
             if (!selfRef) return;
             if (!probe || errorMessage.length) {
-                [selfRef showSimpleAlert:@"更新包下载失败"
-                                 message:[NSString stringWithFormat:@"无法连接安装包直链：%@\n请检查网络后重试。", errorMessage.length ? errorMessage : @"没有响应"]];
+                [selfRef showUpdateFailureAlertWithTitle:@"更新包下载失败"
+                                                 message:[NSString stringWithFormat:@"无法连接安装包直链：%@\n请检查网络后重试。", errorMessage.length ? errorMessage : @"没有响应"]];
                 return;
             }
             long long realSize = [probe[@"size"] isKindOfClass:NSNumber.class] ? [probe[@"size"] longLongValue] : 0;
@@ -511,8 +624,8 @@ static const NSTimeInterval kYXAutoCheckCooldown      = 5.0;
         if (task.state == YXTaskStateCompleted) {
             [self verifyDownloadedUpdateTask:task];
         } else if (task.state == YXTaskStateFailed) {
-            [self showSimpleAlert:@"更新包下载失败"
-                          message:(task.errorMessage.length ? task.errorMessage : @"请检查网络后重试，或重新点「检查更新」再点「立即更新」。")];
+            [self showUpdateFailureAlertWithTitle:@"更新包下载失败"
+                                          message:(task.errorMessage.length ? task.errorMessage : @"请检查网络后重试，或重新点「检查更新」再点「立即更新」。")];
         }
     });
 }
@@ -529,8 +642,8 @@ static const NSTimeInterval kYXAutoCheckCooldown      = 5.0;
         NSString *actual = [self sha256OfFileAtPath:fileURL.path];
         if (actual.length == 64 && ![actual isEqualToString:expected]) {
             [[YXDownloadManager shared] deleteTask:task removeFile:YES];
-            [self showSimpleAlert:@"更新包校验失败"
-                          message:@"安装包与版本清单的 SHA-256 不一致，已删除该文件。请稍后重新检查更新。"];
+            [self showUpdateFailureAlertWithTitle:@"更新包校验失败"
+                                          message:@"安装包与版本清单的 SHA-256 不一致，已删除该文件。请稍后重新检查更新。"];
             return;
         }
     }
@@ -559,6 +672,49 @@ static const NSTimeInterval kYXAutoCheckCooldown      = 5.0;
         [hex appendFormat:@"%02x", digest[i]];
     }
     return hex;
+}
+
+/// 更新流程失败提示：普通更新给「知道了」；强制更新锁定状态下额外给「重试」并重新检查更新，
+/// 避免用户被锁在下载页却没有任何继续操作的入口。
+- (void)showUpdateFailureAlertWithTitle:(NSString *)title message:(NSString *)message {
+    if (self.forceUpdateLocked || [self hasPendingForcedTarget]) {
+        [self showForceRetryAlertWithTitle:title message:message];
+    } else {
+        [self showSimpleAlert:title message:message];
+    }
+}
+
+- (void)showForceRetryAlertWithTitle:(NSString *)title message:(NSString *)message {
+    UIViewController *host = [self hostControllerForPresentation];
+    if (!host) {
+        __weak typeof(self) weakSelf = self;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)),
+                       dispatch_get_main_queue(), ^{
+            [weakSelf showForceRetryAlertWithTitle:title message:message];
+        });
+        return;
+    }
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:title
+                                                               message:message
+                                                        preferredStyle:UIAlertControllerStyleAlert];
+    __weak typeof(self) weakSelf = self;
+    [a addAction:[UIAlertAction actionWithTitle:@"重试"
+                                          style:UIAlertActionStyleDefault
+                                        handler:^(UIAlertAction * _Nonnull action) {
+        weakSelf.presenting = NO;
+        weakSelf.visibleAlert = nil;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)),
+                       dispatch_get_main_queue(), ^{
+            [weakSelf checkForUpdatesManually:^(NSString * _Nullable msg) {
+                if (msg.length) {
+                    [weakSelf showForceRetryAlertWithTitle:title message:msg];
+                }
+            }];
+        });
+    }]];
+    self.presenting = YES;
+    self.visibleAlert = a;
+    [host presentViewController:a animated:YES completion:nil];
 }
 
 - (void)showSimpleAlert:(NSString *)title message:(NSString *)message {

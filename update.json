@@ -1,13 +1,13 @@
 {
-  "latest_version": "2.10.3",
-  "minimum_version": "2.10.3",
+  "latest_version": "2.10.4",
+  "minimum_version": "2.10.4",
   "force": true,
   "enabled": true,
   "download_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/latest",
-  "ipa_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/download/v2.10.3/SuiXinXia-v2.10.3-unsigned.ipa",
-  "ipa_name": "SuiXinXia-v2.10.3-unsigned.ipa",
-  "ipa_size": 905115,
-  "ipa_sha256": "039831ff30c2defe40cf85a634976fa2ca21d417c3643fa6994fa1c8a3692069",
-  "release_notes": "应用图标更换为全新白底黑色爱心图标；本版本为强制更新版本，旧版本需更新后才能继续使用。",
+  "ipa_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/download/v2.10.4/SuiXinXia-v2.10.4-unsigned.ipa",
+  "ipa_name": "SuiXinXia-v2.10.4-unsigned.ipa",
+  "ipa_size": 907659,
+  "ipa_sha256": "da6164d06aa0afbae2133c9cba7752c2602c2e008c38a1ab0b644104745a2d5d",
+  "release_notes": "强制更新体验优化：检测到强制更新后立即进入下载页并锁定底部标签栏，无法切换到其他页面；大退重进仍保持锁定，直到安装最新版本后才解除。",
   "published_at": "2026-12-27"
 }
