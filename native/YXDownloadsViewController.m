@@ -1,0 +1,312 @@
+//
+//  YXDownloadsViewController.m
+//  随心下 —— 下载页（v2.2.1：去掉每行常驻的垃圾桶按钮；左滑进入「删除」操作，下载中 / 已暂停 / 失败 / 已完成都能滑删；删除 = 删记录 + 删文件本体 + 清临时分片）
+//
+
+#import "YXDownloadsViewController.h"
+#import "YXDownloadManager.h"
+#import "YXUI.h"
+
+#pragma mark - 任务单元格
+
+@interface YXDownloadCell : UITableViewCell
+@property (nonatomic, strong) UILabel *nameLabel;
+@property (nonatomic, strong) UIProgressView *progressBar;
+@property (nonatomic, strong) UILabel *statusLabel;
+- (void)configureWithTask:(YXTask *)task;
+@end
+
+@implementation YXDownloadCell
+
+- (instancetype)initWithStyle:(UITableViewCellStyle)style reuseIdentifier:(NSString *)reuseIdentifier {
+    self = [super initWithStyle:style reuseIdentifier:reuseIdentifier];
+    if (self) {
+        self.selectionStyle = UITableViewCellSelectionStyleDefault;
+        self.nameLabel = [UILabel new];
+        self.nameLabel.translatesAutoresizingMaskIntoConstraints = NO;
+        self.nameLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
+        self.nameLabel.numberOfLines = 2;
+        self.nameLabel.textColor = [UIColor labelColor];
+        [self.contentView addSubview:self.nameLabel];
+
+        self.progressBar = [UIProgressView new];
+        self.progressBar.translatesAutoresizingMaskIntoConstraints = NO;
+        self.progressBar.progressTintColor = YXAccentColor();
+        [self.contentView addSubview:self.progressBar];
+
+        self.statusLabel = [UILabel new];
+        self.statusLabel.translatesAutoresizingMaskIntoConstraints = NO;
+        self.statusLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleCaption1];
+        self.statusLabel.textColor = [UIColor secondaryLabelColor];
+        self.statusLabel.numberOfLines = 2;
+        [self.contentView addSubview:self.statusLabel];
+
+        [NSLayoutConstraint activateConstraints:@[
+            [self.nameLabel.topAnchor constraintEqualToAnchor:self.contentView.topAnchor constant:10],
+            [self.nameLabel.leadingAnchor constraintEqualToAnchor:self.contentView.layoutMarginsGuide.leadingAnchor],
+            [self.nameLabel.trailingAnchor constraintEqualToAnchor:self.contentView.layoutMarginsGuide.trailingAnchor],
+            [self.progressBar.topAnchor constraintEqualToAnchor:self.nameLabel.bottomAnchor constant:7],
+            [self.progressBar.leadingAnchor constraintEqualToAnchor:self.nameLabel.leadingAnchor],
+            [self.progressBar.trailingAnchor constraintEqualToAnchor:self.nameLabel.trailingAnchor],
+            [self.statusLabel.topAnchor constraintEqualToAnchor:self.progressBar.bottomAnchor constant:6],
+            [self.statusLabel.leadingAnchor constraintEqualToAnchor:self.nameLabel.leadingAnchor],
+            [self.statusLabel.trailingAnchor constraintEqualToAnchor:self.nameLabel.trailingAnchor],
+            [self.statusLabel.bottomAnchor constraintLessThanOrEqualToAnchor:self.contentView.bottomAnchor constant:-8],
+        ]];
+    }
+    return self;
+}
+
+- (void)configureWithTask:(YXTask *)task {
+    self.nameLabel.text = task.fileName;
+    self.progressBar.progress = (float)task.progress;
+    self.progressBar.hidden = (task.state == YXTaskStateCompleted);
+    self.statusLabel.textColor = [UIColor secondaryLabelColor];
+
+    switch (task.state) {
+        case YXTaskStateCompleted:
+            if (task.savedToPhotos) {
+                self.statusLabel.text = [NSString stringWithFormat:@"已完成 · %@ · 已保存到相册 · 点按预览 / 分享", YXFormatBytes(task.totalBytes)];
+            } else {
+                self.statusLabel.text = [NSString stringWithFormat:@"已完成 · %@ · 点按预览 / 分享", YXFormatBytes(task.totalBytes)];
+            }
+            break;
+        case YXTaskStateFailed:
+            self.statusLabel.textColor = [UIColor systemOrangeColor];
+            self.statusLabel.text = task.errorMessage.length ? [NSString stringWithFormat:@"失败：%@（点按重试）", task.errorMessage] : @"下载失败（点按重试）";
+            break;
+        case YXTaskStatePaused:
+            if (task.kind == YXTaskKindHLS) {
+                self.statusLabel.text = [NSString stringWithFormat:@"已暂停 · HLS 片段 %lld / %lld · 点按继续", task.receivedBytes, task.totalBytes];
+            } else {
+                self.statusLabel.text = [NSString stringWithFormat:@"已暂停 · %ld 线程 · %@ / %@ · 点按继续",
+                                         (long)task.threads, YXFormatBytes(task.receivedBytes), YXFormatBytes(task.totalBytes)];
+            }
+            break;
+        case YXTaskStateRunning:
+        case YXTaskStateQueued: {
+            if (task.kind == YXTaskKindHLS) {
+                self.statusLabel.text = [NSString stringWithFormat:@"HLS 下载中 · 片段 %lld / %lld · %ld 路并行",
+                                         task.receivedBytes, task.totalBytes, (long)task.threads];
+                break;
+            }
+            NSString *stageSuffix = (task.kind == YXTaskKindDash && task.stage == 2) ? @" · 合轨中" : @"";
+            self.statusLabel.text = [NSString stringWithFormat:@"%@%@ · %ld 线程 · %@ / %@ · %@",
+                                     [task stateLabel], stageSuffix, (long)task.threads,
+                                     YXFormatBytes(task.receivedBytes), YXFormatBytes(task.totalBytes), YXFormatSpeed(task.speed)];
+            break;
+        }
+    }
+}
+
+@end
+
+#pragma mark - 下载页
+
+@interface YXDownloadsViewController () <YXDownloadManagerDelegate>
+@property (nonatomic, copy) NSArray<YXTask *> *items;
+@end
+
+@implementation YXDownloadsViewController
+
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.title = @"下载";
+    self.tableView = [[UITableView alloc] initWithFrame:CGRectZero style:UITableViewStyleInsetGrouped];
+    self.tableView.rowHeight = 92;
+    [self.tableView registerClass:[YXDownloadCell class] forCellReuseIdentifier:@"task"];
+    [YXDownloadManager shared].delegate = self;
+
+    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"ellipsis.circle"]
+                                                                              menu:[self buildMenu]];
+    [self reloadList];
+}
+
+- (void)viewWillAppear:(BOOL)animated {
+    [super viewWillAppear:animated];
+    [self reloadList];
+}
+
+- (UIMenu *)buildMenu {
+    __weak typeof(self) weakSelf = self;
+    UIAction *resume = [UIAction actionWithTitle:@"全部继续" image:[UIImage systemImageNamed:@"play.fill"] identifier:nil handler:^(UIAction *a) {
+        [[YXDownloadManager shared] resumeAll];
+        [weakSelf reloadList];
+    }];
+    UIAction *pause = [UIAction actionWithTitle:@"全部暂停" image:[UIImage systemImageNamed:@"pause.fill"] identifier:nil handler:^(UIAction *a) {
+        [[YXDownloadManager shared] pauseAll];
+        [weakSelf reloadList];
+    }];
+    UIAction *clear = [UIAction actionWithTitle:@"清空已完成（含文件）" image:[UIImage systemImageNamed:@"trash.slash"] identifier:nil handler:^(UIAction *a) {
+        __strong typeof(weakSelf) s = weakSelf;
+        if (!s) return;
+        [s confirmClearCompleted];
+    }];
+    return [UIMenu menuWithChildren:@[resume, pause, clear]];
+}
+
+- (void)confirmClearCompleted {
+    NSInteger completedCount = 0;
+    for (YXTask *t in self.items) if (t.state == YXTaskStateCompleted) completedCount++;
+    if (completedCount == 0) {
+        YXShowAlert(self, @"没有已完成的任务", @"当前没有可清空的已完成记录");
+        return;
+    }
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"清空已完成（含文件）"
+                                                                   message:[NSString stringWithFormat:@"将删除 %ld 条已完成记录，并同时删除它们已下载到「随心下」文件夹里的文件本体，删除后无法恢复。", (long)completedCount]
+                                                            preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+    __weak typeof(self) weakSelf = self;
+    [alert addAction:[UIAlertAction actionWithTitle:@"全部删除" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
+        [[YXDownloadManager shared] clearCompleted];
+        [weakSelf reloadList];
+    }]];
+    [self presentViewController:alert animated:YES completion:nil];
+}
+
+#pragma mark - 数据
+
+- (void)reloadList {
+    if (![NSThread isMainThread]) {
+        dispatch_async(dispatch_get_main_queue(), ^{ [self reloadList]; });
+        return;
+    }
+    YXDownloadManager *manager = [YXDownloadManager shared];
+    NSArray<YXTask *> *all;
+    @synchronized (manager) { all = [manager.tasks copy]; }
+    NSMutableArray<YXTask *> *active = [NSMutableArray array];
+    NSMutableArray<YXTask *> *completed = [NSMutableArray array];
+    for (YXTask *task in all) {
+        if (task.state == YXTaskStateCompleted) [completed addObject:task];
+        else [active addObject:task];
+    }
+    [completed sortUsingComparator:^NSComparisonResult(YXTask *a, YXTask *b) {
+        if (a.completedAt > b.completedAt) return NSOrderedAscending;
+        if (a.completedAt < b.completedAt) return NSOrderedDescending;
+        return NSOrderedSame;
+    }];
+    self.items = [active arrayByAddingObjectsFromArray:completed];
+    [self updateHeader];
+    self.tableView.backgroundView = self.items.count == 0 ? [self emptyStateView] : nil;
+    [self.tableView reloadData];
+}
+
+- (void)updateHeader {
+    NSInteger running = 0;
+    NSInteger activeCount = 0;
+    double speed = 0;
+    for (YXTask *task in self.items) {
+        if (task.state == YXTaskStateCompleted) continue;
+        activeCount++;
+        if (task.state == YXTaskStateRunning) {
+            running++;
+            speed += task.speed;
+        }
+    }
+    CGFloat width = UIScreen.mainScreen.bounds.size.width;
+    UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, 52)];
+    UILabel *label = [[UILabel alloc] initWithFrame:CGRectMake(20, 6, width - 40, 40)];
+    label.font = [UIFont preferredFontForTextStyle:UIFontTextStyleHeadline];
+    label.textColor = [UIColor labelColor];
+    if (running > 0) {
+        label.text = [NSString stringWithFormat:@"%ld 个任务下载中 · 总速度 %@", (long)running, YXFormatSpeed(speed)];
+    } else if (activeCount > 0) {
+        label.text = [NSString stringWithFormat:@"%ld 个任务等待中", (long)activeCount];
+    } else {
+        label.text = @"当前没有进行中的下载";
+    }
+    [header addSubview:label];
+    self.tableView.tableHeaderView = header;
+}
+
+- (UIView *)emptyStateView {
+    UIView *view = [[UIView alloc] initWithFrame:self.tableView.bounds];
+    UILabel *label = [UILabel new];
+    label.translatesAutoresizingMaskIntoConstraints = NO;
+    label.numberOfLines = 0;
+    label.textAlignment = NSTextAlignmentCenter;
+    label.font = [UIFont preferredFontForTextStyle:UIFontTextStyleSubheadline];
+    label.textColor = [UIColor secondaryLabelColor];
+    label.text = @"还没有下载任务\n\n在「解析」页粘贴分享链接或直链\n解析预览后选择分辨率和线程数即可开始";
+    [view addSubview:label];
+    [NSLayoutConstraint activateConstraints:@[
+        [label.centerXAnchor constraintEqualToAnchor:view.centerXAnchor],
+        [label.centerYAnchor constraintEqualToAnchor:view.centerYAnchor constant:-40],
+        [label.leadingAnchor constraintGreaterThanOrEqualToAnchor:view.leadingAnchor constant:24],
+        [label.trailingAnchor constraintLessThanOrEqualToAnchor:view.trailingAnchor constant:-24],
+    ]];
+    return view;
+}
+
+#pragma mark - YXDownloadManagerDelegate
+
+- (void)downloadManagerDidUpdate {
+    [self reloadList];
+}
+
+- (void)downloadManagerDidFinishTask:(YXTask *)task {
+    // 列表已由 downloadManagerDidUpdate 刷新；这里只在失败时给个提醒
+    if (task.state == YXTaskStateFailed && task.errorMessage.length) {
+        // 轻提示由单元格里的错误文案展示，避免频繁弹窗打扰
+    }
+}
+
+#pragma mark - UITableView
+
+- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
+    return (NSInteger)self.items.count;
+}
+
+- (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
+    YXDownloadCell *cell = [tableView dequeueReusableCellWithIdentifier:@"task" forIndexPath:indexPath];
+    [cell configureWithTask:self.items[(NSUInteger)indexPath.row]];
+    return cell;
+}
+
+- (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
+    [tableView deselectRowAtIndexPath:indexPath animated:YES];
+    YXTask *task = self.items[(NSUInteger)indexPath.row];
+    if (task.state == YXTaskStateCompleted) {
+        NSURL *fileURL = [[YXDownloadManager shared] localURLForTask:task];
+        if (!fileURL) {
+            YXShowAlert(self, @"找不到文件", @"文件可能已被移动或删除，可在「文件」App 的「随心下」文件夹里确认");
+            return;
+        }
+        UIActivityViewController *share = [[UIActivityViewController alloc] initWithActivityItems:@[fileURL] applicationActivities:nil];
+        share.popoverPresentationController.sourceView = tableView;
+        share.popoverPresentationController.sourceRect = [tableView rectForRowAtIndexPath:indexPath];
+        [self presentViewController:share animated:YES completion:nil];
+    } else if (task.state == YXTaskStateRunning || task.state == YXTaskStateQueued) {
+        [[YXDownloadManager shared] pauseTask:task];
+        [self reloadList];
+    } else {
+        [[YXDownloadManager shared] resumeTask:task];
+        [self reloadList];
+    }
+}
+
+/// 左滑进入删除操作（和系统邮件 / 相册一样的滑动出红色「删除」按钮）：
+/// 下载中 / 已暂停 / 失败 / 已完成的任务都可以滑，删除时取消在途连接、清临时分片，并同时删除文件本体
+- (UISwipeActionsConfiguration *)tableView:(UITableView *)tableView trailingSwipeActionsConfigurationForRowAtIndexPath:(NSIndexPath *)indexPath {
+    YXTask *task = self.items[(NSUInteger)indexPath.row];
+    __weak typeof(self) weakSelf = self;
+    UIContextualAction *deleteAction = [UIContextualAction contextualActionWithStyle:UIContextualActionStyleDestructive
+                                                                               title:@"删除"
+                                                                             handler:^(UIContextualAction *action, UIView *sourceView, void (^completionHandler)(BOOL)) {
+        [[YXDownloadManager shared] deleteTask:task removeFile:YES];
+        [weakSelf reloadList];
+        completionHandler(YES);
+    }];
+    deleteAction.image = [UIImage systemImageNamed:@"trash"];
+    deleteAction.backgroundColor = [UIColor systemRedColor];
+    UISwipeActionsConfiguration *config = [UISwipeActionsConfiguration configurationWithActions:@[deleteAction]];
+    config.performsFirstActionWithFullSwipe = YES;
+    return config;
+}
+
+- (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
+    if (self.items.count == 0) return nil;
+    return @"点任务：进行中 → 暂停，已暂停 / 失败 → 继续，已完成 → 预览 / 分享\n向左滑动任务：滑出红色「删除」按钮，再点删除——同时删除文件本体（正在下载的任务也能滑删，会立即停止下载并清掉临时分片）\n右上角「清空已完成（含文件）」：一次删掉全部已完成记录及其文件";
+}
+
+@end
