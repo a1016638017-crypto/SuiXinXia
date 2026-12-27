@@ -1,8 +1,14 @@
-# 随心下 · 纯 Objective-C 全功能版 v2.9.2（Linux 交叉编译直出未签名 IPA）
+# 随心下 · 纯 Objective-C 全功能版 v2.9.3（Linux 交叉编译直出未签名 IPA）
 
 > 源码仓库：https://github.com/a1016638017-crypto/SuiXinXia （公开仓库，AGPL-3.0-or-later；完整源码同时随安装包附带「随心下-ObjC版源码.zip」）
 >
-> 版本号：`CFBundleShortVersionString = 2.9.2`，`CFBundleVersion = 31`（定义在 `native/Info.plist`；App 内「设置 › 版本」直接读取 Info.plist 显示，不再写死）。以后升版本只改 `Info.plist` 这两个字段即可。
+> 版本号：`CFBundleShortVersionString = 2.9.3`，`CFBundleVersion = 32`（定义在 `native/Info.plist`；App 内「设置 › 版本」直接读取 Info.plist 显示，不再写死）。以后升版本只改 `Info.plist` 这两个字段即可。
+
+## v2.9.3 更新（音乐页空状态界面优化）
+
+- 重做音乐页空状态：顶部图标、标题与副标题居中，下方改为统一圆角「搜索发现」卡片，最近搜索与热门搜索共用左对齐自动换行标签，去掉原来左右错位、重复标签和散乱居中的排版。
+- 空状态改为可滚动区域，最近搜索较多时不会被底部迷你播放器遮挡。
+- 版本号 `2.9.3`（构建 `32`）。
 
 ## v2.8.7 更新（宝贝回家开屏 5 秒自动跳过）
 

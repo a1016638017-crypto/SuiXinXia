@@ -107,6 +107,76 @@ static inline UIColor *YXMusicSourceColor(NSString *source) {
 }
 @end
 
+@interface YXTagFlowView : UIView
+@property (nonatomic, assign) CGFloat preferredWidth;
+@property (nonatomic, assign) CGFloat hSpacing;
+@property (nonatomic, assign) CGFloat vSpacing;
+- (void)setTagViews:(NSArray<UIView *> *)views;
+@end
+
+@implementation YXTagFlowView {
+    NSArray<UIView *> *_tagViews;
+}
+
+- (instancetype)initWithFrame:(CGRect)frame {
+    if ((self = [super initWithFrame:frame])) {
+        _tagViews = @[];
+        _hSpacing = 8;
+        _vSpacing = 8;
+        self.backgroundColor = [UIColor clearColor];
+    }
+    return self;
+}
+
+- (BOOL)isOpaque { return NO; }
+
+- (void)setTagViews:(NSArray<UIView *> *)views {
+    for (UIView *old in _tagViews) [old removeFromSuperview];
+    _tagViews = [views copy] ?: @[];
+    for (UIView *v in _tagViews) [self addSubview:v];
+    [self invalidateIntrinsicContentSize];
+    [self setNeedsLayout];
+}
+
+- (CGFloat)flowHeightForWidth:(CGFloat)width applyLayout:(BOOL)apply {
+    if (_tagViews.count == 0 || width <= 0) return 0;
+    CGFloat x = 0, y = 0, rowHeight = 0;
+    for (UIView *v in _tagViews) {
+        CGSize fit = [v sizeThatFits:CGSizeMake(width, 34)];
+        CGFloat w = MIN(MAX(ceil(fit.width), 44.0), width);
+        CGFloat h = 34;
+        if (x > 0 && x + w > width + 0.5) {
+            x = 0;
+            y += rowHeight + self.vSpacing;
+            rowHeight = 0;
+        }
+        if (apply) v.frame = CGRectMake(x, y, w, h);
+        x += w + self.hSpacing;
+        rowHeight = MAX(rowHeight, h);
+    }
+    return y + rowHeight;
+}
+
+- (CGSize)intrinsicContentSize {
+    CGFloat width = self.preferredWidth > 0 ? self.preferredWidth : self.bounds.size.width;
+    if (width <= 0) return CGSizeMake(UIViewNoIntrinsicMetric, 0);
+    CGFloat h = [self flowHeightForWidth:width applyLayout:NO];
+    return CGSizeMake(UIViewNoIntrinsicMetric, ceil(h));
+}
+
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    CGFloat width = self.bounds.size.width;
+    if (width <= 0) return;
+    if (self.preferredWidth <= 0 || fabs(width - self.preferredWidth) > 0.5) {
+        self.preferredWidth = width;
+        [self invalidateIntrinsicContentSize];
+    }
+    [self flowHeightForWidth:width applyLayout:YES];
+}
+
+@end
+
 @interface YXMusicViewController () <UITableViewDataSource, UITableViewDelegate, UITextFieldDelegate>
 @property (nonatomic, strong) UITextField *searchField;
 @property (nonatomic, strong) UIButton *searchButton;
@@ -115,9 +185,12 @@ static inline UIColor *YXMusicSourceColor(NSString *source) {
 @property (nonatomic, strong) UILabel *statusLabel;
 @property (nonatomic, strong) UITableView *tableView;
 @property (nonatomic, strong) UIView *emptyState;
-@property (nonatomic, strong) UIView *historyBlock;
-@property (nonatomic, strong) UIScrollView *historyScroll;
-@property (nonatomic, strong) UIStackView *historyStack;
+@property (nonatomic, strong) UIView *historyHeaderRow;
+@property (nonatomic, strong) YXTagFlowView *historyFlow;
+@property (nonatomic, strong) UIView *historyDivider;
+@property (nonatomic, strong) UILabel *hotTitleLabel;
+@property (nonatomic, strong) YXTagFlowView *hotFlow;
+@property (nonatomic, copy) NSArray<NSString *> *hotWords;
 @property (nonatomic, strong) NSMutableArray<NSString *> *searchHistory;
 @property (nonatomic, strong) NSMutableArray<NSDictionary *> *songs;
 @property (nonatomic, strong) NSMutableArray<YXSourceChip *> *sourceButtons;
@@ -361,24 +434,30 @@ static inline UIColor *YXMusicSourceColor(NSString *source) {
 }
 
 - (void)buildEmptyState {
-    self.emptyState = [UIView new];
-    self.emptyState.translatesAutoresizingMaskIntoConstraints = NO;
-    [self.view addSubview:self.emptyState];
+    // 整片空状态放进可滚动区域：顶部对齐、内容居中，历史多时也不会被迷你播放器裁切
+    UIScrollView *scroll = [UIScrollView new];
+    scroll.translatesAutoresizingMaskIntoConstraints = NO;
+    scroll.showsVerticalScrollIndicator = NO;
+    scroll.alwaysBounceVertical = YES;
+    scroll.backgroundColor = [UIColor clearColor];
+    self.emptyState = scroll;
+    [self.view addSubview:scroll];
 
     UIStackView *stack = [UIStackView new];
     stack.translatesAutoresizingMaskIntoConstraints = NO;
     stack.axis = UILayoutConstraintAxisVertical;
     stack.alignment = UIStackViewAlignmentCenter;
     stack.spacing = 0;
-    [self.emptyState addSubview:stack];
+    [scroll addSubview:stack];
 
+    // ===== 顶部欢迎区 =====
     UIView *iconCircle = [UIView new];
     iconCircle.translatesAutoresizingMaskIntoConstraints = NO;
-    iconCircle.backgroundColor = [YXAccentColor() colorWithAlphaComponent:0.12];
-    iconCircle.layer.cornerRadius = 40;
+    iconCircle.backgroundColor = [YXAccentColor() colorWithAlphaComponent:0.11];
+    iconCircle.layer.cornerRadius = 38;
     [stack addArrangedSubview:iconCircle];
-    [iconCircle.widthAnchor constraintEqualToConstant:80].active = YES;
-    [iconCircle.heightAnchor constraintEqualToConstant:80].active = YES;
+    [iconCircle.widthAnchor constraintEqualToConstant:76].active = YES;
+    [iconCircle.heightAnchor constraintEqualToConstant:76].active = YES;
 
     UIImageView *icon = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"music.note.list"]];
     icon.translatesAutoresizingMaskIntoConstraints = NO;
@@ -388,8 +467,8 @@ static inline UIColor *YXMusicSourceColor(NSString *source) {
     [NSLayoutConstraint activateConstraints:@[
         [icon.centerXAnchor constraintEqualToAnchor:iconCircle.centerXAnchor],
         [icon.centerYAnchor constraintEqualToAnchor:iconCircle.centerYAnchor],
-        [icon.widthAnchor constraintEqualToConstant:34],
-        [icon.heightAnchor constraintEqualToConstant:34],
+        [icon.widthAnchor constraintEqualToConstant:32],
+        [icon.heightAnchor constraintEqualToConstant:32],
     ]];
 
     UILabel *title = [UILabel new];
@@ -399,136 +478,168 @@ static inline UIColor *YXMusicSourceColor(NSString *source) {
     title.textColor = [UIColor labelColor];
     title.textAlignment = NSTextAlignmentCenter;
     [stack addArrangedSubview:title];
-    [stack setCustomSpacing:16 afterView:iconCircle];
+    [stack setCustomSpacing:14 afterView:iconCircle];
 
     UILabel *sub = [UILabel new];
     sub.translatesAutoresizingMaskIntoConstraints = NO;
-    sub.text = @"搜歌名 / 歌手，或直接粘贴网易云、QQ 音乐分享链接";
+    sub.text = @"搜歌名、歌手，或粘贴音乐分享链接";
     sub.font = [UIFont systemFontOfSize:14 weight:UIFontWeightRegular];
     sub.textColor = [UIColor secondaryLabelColor];
     sub.textAlignment = NSTextAlignmentCenter;
     sub.numberOfLines = 2;
     [stack addArrangedSubview:sub];
     [stack setCustomSpacing:6 afterView:title];
-    [sub.widthAnchor constraintLessThanOrEqualToConstant:280].active = YES;
+    [sub.widthAnchor constraintLessThanOrEqualToConstant:300].active = YES;
 
-    // ===== 最近搜索（最多 10 条） =====
-    self.historyBlock = [UIView new];
-    self.historyBlock.translatesAutoresizingMaskIntoConstraints = NO;
-    [stack addArrangedSubview:self.historyBlock];
-    [stack setCustomSpacing:18 afterView:sub];
-    [self.historyBlock.widthAnchor constraintEqualToAnchor:self.emptyState.widthAnchor].active = YES;
+    // ===== 搜索发现卡片（最近搜索 + 热门搜索，统一左对齐、自动换行） =====
+    UIView *card = [UIView new];
+    card.translatesAutoresizingMaskIntoConstraints = NO;
+    card.backgroundColor = [UIColor secondarySystemGroupedBackgroundColor];
+    card.layer.cornerRadius = 20;
+    card.layer.cornerCurve = kCACornerCurveContinuous;
+    card.layer.borderWidth = 1;
+    card.layer.borderColor = [[UIColor separatorColor] colorWithAlphaComponent:0.35].CGColor;
+    [stack addArrangedSubview:card];
+    [stack setCustomSpacing:24 afterView:sub];
+    [card.widthAnchor constraintEqualToAnchor:stack.widthAnchor].active = YES;
+
+    UIStackView *cardStack = [UIStackView new];
+    cardStack.translatesAutoresizingMaskIntoConstraints = NO;
+    cardStack.axis = UILayoutConstraintAxisVertical;
+    cardStack.alignment = UIStackViewAlignmentFill;
+    cardStack.spacing = 0;
+    [card addSubview:cardStack];
+    [NSLayoutConstraint activateConstraints:@[
+        [cardStack.topAnchor constraintEqualToAnchor:card.topAnchor constant:16],
+        [cardStack.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:16],
+        [cardStack.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-16],
+        [cardStack.bottomAnchor constraintEqualToAnchor:card.bottomAnchor constant:-16],
+    ]];
+
+    // 最近搜索标题行
+    self.historyHeaderRow = [UIView new];
+    self.historyHeaderRow.translatesAutoresizingMaskIntoConstraints = NO;
+    [cardStack addArrangedSubview:self.historyHeaderRow];
 
     UILabel *hisTitle = [UILabel new];
     hisTitle.translatesAutoresizingMaskIntoConstraints = NO;
     hisTitle.text = @"最近搜索";
-    hisTitle.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
-    hisTitle.textColor = [UIColor secondaryLabelColor];
-    [self.historyBlock addSubview:hisTitle];
+    hisTitle.font = [UIFont systemFontOfSize:14 weight:UIFontWeightSemibold];
+    hisTitle.textColor = [UIColor labelColor];
+    [self.historyHeaderRow addSubview:hisTitle];
 
     UIButton *clearBtn = [UIButton buttonWithType:UIButtonTypeCustom];
     clearBtn.translatesAutoresizingMaskIntoConstraints = NO;
     [clearBtn setTitle:@"清空" forState:UIControlStateNormal];
     [clearBtn setTitleColor:[UIColor secondaryLabelColor] forState:UIControlStateNormal];
     clearBtn.titleLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightMedium];
-    clearBtn.contentEdgeInsets = UIEdgeInsetsMake(4, 8, 4, 0);
+    clearBtn.contentEdgeInsets = UIEdgeInsetsMake(4, 10, 4, 0);
     [clearBtn addTarget:self action:@selector(onClearHistoryTapped) forControlEvents:UIControlEventTouchUpInside];
-    [self.historyBlock addSubview:clearBtn];
-
-    self.historyScroll = [UIScrollView new];
-    self.historyScroll.translatesAutoresizingMaskIntoConstraints = NO;
-    self.historyScroll.showsHorizontalScrollIndicator = NO;
-    self.historyScroll.alwaysBounceHorizontal = YES;
-    [self.historyBlock addSubview:self.historyScroll];
-
-    self.historyStack = [UIStackView new];
-    self.historyStack.translatesAutoresizingMaskIntoConstraints = NO;
-    self.historyStack.axis = UILayoutConstraintAxisHorizontal;
-    self.historyStack.spacing = 8;
-    self.historyStack.alignment = UIStackViewAlignmentCenter;
-    [self.historyScroll addSubview:self.historyStack];
-
+    [self.historyHeaderRow addSubview:clearBtn];
     [NSLayoutConstraint activateConstraints:@[
-        [hisTitle.topAnchor constraintEqualToAnchor:self.historyBlock.topAnchor],
-        [hisTitle.leadingAnchor constraintEqualToAnchor:self.historyBlock.leadingAnchor constant:2],
+        [hisTitle.topAnchor constraintEqualToAnchor:self.historyHeaderRow.topAnchor],
+        [hisTitle.bottomAnchor constraintEqualToAnchor:self.historyHeaderRow.bottomAnchor],
+        [hisTitle.leadingAnchor constraintEqualToAnchor:self.historyHeaderRow.leadingAnchor],
         [clearBtn.centerYAnchor constraintEqualToAnchor:hisTitle.centerYAnchor],
-        [clearBtn.trailingAnchor constraintEqualToAnchor:self.historyBlock.trailingAnchor constant:-2],
-
-        [self.historyScroll.topAnchor constraintEqualToAnchor:hisTitle.bottomAnchor constant:8],
-        [self.historyScroll.leadingAnchor constraintEqualToAnchor:self.historyBlock.leadingAnchor],
-        [self.historyScroll.trailingAnchor constraintEqualToAnchor:self.historyBlock.trailingAnchor],
-        [self.historyScroll.heightAnchor constraintEqualToConstant:36],
-        [self.historyScroll.bottomAnchor constraintEqualToAnchor:self.historyBlock.bottomAnchor],
-
-        [self.historyStack.leadingAnchor constraintEqualToAnchor:self.historyScroll.contentLayoutGuide.leadingAnchor],
-        [self.historyStack.trailingAnchor constraintEqualToAnchor:self.historyScroll.contentLayoutGuide.trailingAnchor],
-        [self.historyStack.topAnchor constraintEqualToAnchor:self.historyScroll.contentLayoutGuide.topAnchor],
-        [self.historyStack.bottomAnchor constraintEqualToAnchor:self.historyScroll.contentLayoutGuide.bottomAnchor],
-        [self.historyStack.heightAnchor constraintEqualToAnchor:self.historyScroll.frameLayoutGuide.heightAnchor],
+        [clearBtn.trailingAnchor constraintEqualToAnchor:self.historyHeaderRow.trailingAnchor],
+        [clearBtn.heightAnchor constraintEqualToConstant:24],
     ]];
 
-    // ===== 推荐词 =====
-    UIStackView *chips = [UIStackView new];
-    chips.translatesAutoresizingMaskIntoConstraints = NO;
-    chips.axis = UILayoutConstraintAxisHorizontal;
-    chips.spacing = 8;
-    chips.distribution = UIStackViewDistributionEqualSpacing;
-    [stack addArrangedSubview:chips];
-    [stack setCustomSpacing:16 afterView:self.historyBlock];
-    NSArray *words = @[@"晴天", @"稻香", @"起风了", @"夜曲"];
-    for (NSString *w in words) {
-        UIButton *b = [UIButton buttonWithType:UIButtonTypeCustom];
-        [b setTitle:w forState:UIControlStateNormal];
-        [b setTitleColor:[UIColor labelColor] forState:UIControlStateNormal];
-        b.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightMedium];
-        b.backgroundColor = [UIColor secondarySystemGroupedBackgroundColor];
-        b.layer.borderWidth = 1;
-        b.layer.borderColor = [UIColor separatorColor].CGColor;
-        b.contentEdgeInsets = UIEdgeInsetsMake(7, 14, 7, 14);
-        b.layer.cornerRadius = 16;
-        b.layer.cornerCurve = kCACornerCurveContinuous;
-        [b addTarget:self action:@selector(onSuggestionTapped:) forControlEvents:UIControlEventTouchUpInside];
-        [chips addArrangedSubview:b];
-    }
+    self.historyFlow = [YXTagFlowView new];
+    self.historyFlow.translatesAutoresizingMaskIntoConstraints = NO;
+    self.historyFlow.preferredWidth = MAX(220, UIScreen.mainScreen.bounds.size.width - 44 - 32);
+    [cardStack addArrangedSubview:self.historyFlow];
+    [cardStack setCustomSpacing:10 afterView:self.historyHeaderRow];
+
+    self.historyDivider = [UIView new];
+    self.historyDivider.translatesAutoresizingMaskIntoConstraints = NO;
+    self.historyDivider.backgroundColor = [[UIColor separatorColor] colorWithAlphaComponent:0.55];
+    [cardStack addArrangedSubview:self.historyDivider];
+    [self.historyDivider.heightAnchor constraintEqualToConstant:1].active = YES;
+    [cardStack setCustomSpacing:14 afterView:self.historyFlow];
+    [cardStack setCustomSpacing:14 afterView:self.historyDivider];
+
+    // 热门搜索标题
+    self.hotTitleLabel = [UILabel new];
+    self.hotTitleLabel.translatesAutoresizingMaskIntoConstraints = NO;
+    self.hotTitleLabel.text = @"热门搜索";
+    self.hotTitleLabel.font = [UIFont systemFontOfSize:14 weight:UIFontWeightSemibold];
+    self.hotTitleLabel.textColor = [UIColor labelColor];
+    [cardStack addArrangedSubview:self.hotTitleLabel];
+
+    self.hotFlow = [YXTagFlowView new];
+    self.hotFlow.translatesAutoresizingMaskIntoConstraints = NO;
+    self.hotFlow.preferredWidth = MAX(220, UIScreen.mainScreen.bounds.size.width - 44 - 32);
+    [cardStack addArrangedSubview:self.hotFlow];
+    [cardStack setCustomSpacing:10 afterView:self.hotTitleLabel];
 
     [NSLayoutConstraint activateConstraints:@[
-        [self.emptyState.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:22],
-        [self.emptyState.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-22],
-        [self.emptyState.centerYAnchor constraintEqualToAnchor:self.tableView.centerYAnchor constant:-18],
-        [stack.topAnchor constraintEqualToAnchor:self.emptyState.topAnchor],
-        [stack.leadingAnchor constraintEqualToAnchor:self.emptyState.leadingAnchor],
-        [stack.trailingAnchor constraintEqualToAnchor:self.emptyState.trailingAnchor],
-        [stack.bottomAnchor constraintEqualToAnchor:self.emptyState.bottomAnchor],
+        [scroll.topAnchor constraintEqualToAnchor:self.tableView.topAnchor],
+        [scroll.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
+        [scroll.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
+        [scroll.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
+
+        [stack.topAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.topAnchor constant:28],
+        [stack.bottomAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.bottomAnchor constant:-120],
+        [stack.leadingAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.leadingAnchor constant:22],
+        [stack.trailingAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.trailingAnchor constant:-22],
+        [stack.widthAnchor constraintEqualToAnchor:scroll.frameLayoutGuide.widthAnchor constant:-44],
     ]];
 
+    self.hotWords = @[@"晴天", @"稻香", @"夜曲", @"七里香", @"告白气球", @"孤勇者"];
     [self refreshHistoryUI];
+}
+
+- (UIButton *)makeTagButtonWithTitle:(NSString *)title action:(SEL)action {
+    UIButton *b = [UIButton buttonWithType:UIButtonTypeCustom];
+    [b setTitle:title forState:UIControlStateNormal];
+    [b setTitleColor:[UIColor labelColor] forState:UIControlStateNormal];
+    b.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightMedium];
+    b.titleLabel.lineBreakMode = NSLineBreakByTruncatingTail;
+    b.backgroundColor = [UIColor systemGroupedBackgroundColor];
+    b.contentEdgeInsets = UIEdgeInsetsMake(0, 14, 0, 14);
+    b.layer.cornerRadius = 17;
+    b.layer.cornerCurve = kCACornerCurveContinuous;
+    b.layer.borderWidth = 1;
+    b.layer.borderColor = [[UIColor separatorColor] colorWithAlphaComponent:0.45].CGColor;
+    [b addTarget:self action:action forControlEvents:UIControlEventTouchUpInside];
+    b.accessibilityLabel = title;
+    return b;
 }
 
 #pragma mark - 搜索历史
 
 - (void)refreshHistoryUI {
-    for (UIView *v in [self.historyStack.arrangedSubviews copy]) {
-        [self.historyStack removeArrangedSubview:v];
-        [v removeFromSuperview];
-    }
+    NSMutableArray<UIView *> *hisTags = [NSMutableArray array];
     for (NSString *kw in self.searchHistory) {
-        UIButton *b = [UIButton buttonWithType:UIButtonTypeCustom];
-        [b setTitle:kw forState:UIControlStateNormal];
-        [b setTitleColor:[UIColor labelColor] forState:UIControlStateNormal];
-        b.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightMedium];
-        b.titleLabel.lineBreakMode = NSLineBreakByTruncatingTail;
-        b.backgroundColor = [UIColor secondarySystemGroupedBackgroundColor];
-        b.layer.borderWidth = 1;
-        b.layer.borderColor = [UIColor separatorColor].CGColor;
-        b.contentEdgeInsets = UIEdgeInsetsMake(7, 14, 7, 14);
-        b.layer.cornerRadius = 16;
-        b.layer.cornerCurve = kCACornerCurveContinuous;
-        [b addTarget:self action:@selector(onHistoryTapped:) forControlEvents:UIControlEventTouchUpInside];
-        [b.heightAnchor constraintEqualToConstant:34].active = YES;
-        [b.widthAnchor constraintLessThanOrEqualToConstant:190].active = YES;
-        [self.historyStack addArrangedSubview:b];
+        if (kw.length == 0) continue;
+        UIButton *b = [self makeTagButtonWithTitle:kw action:@selector(onHistoryTapped:)];
+        [hisTags addObject:b];
     }
-    self.historyBlock.hidden = (self.searchHistory.count == 0);
+    [self.historyFlow setTagViews:hisTags];
+    BOOL hasHistory = (hisTags.count > 0);
+    self.historyHeaderRow.hidden = !hasHistory;
+    self.historyFlow.hidden = !hasHistory;
+    self.historyDivider.hidden = !hasHistory;
+
+    // 热门词过滤掉已经在最近搜索里的，避免同一页出现重复标签
+    NSMutableArray<UIView *> *hotTags = [NSMutableArray array];
+    for (NSString *w in self.hotWords) {
+        BOOL duplicated = NO;
+        for (NSString *old in self.searchHistory) {
+            if ([old caseInsensitiveCompare:w] == NSOrderedSame) { duplicated = YES; break; }
+        }
+        if (duplicated) continue;
+        UIButton *b = [self makeTagButtonWithTitle:w action:@selector(onSuggestionTapped:)];
+        [hotTags addObject:b];
+    }
+    [self.hotFlow setTagViews:hotTags];
+    BOOL hasHot = (hotTags.count > 0);
+    self.hotTitleLabel.hidden = !hasHot;
+    self.hotFlow.hidden = !hasHot;
+
+    [self.historyFlow invalidateIntrinsicContentSize];
+    [self.hotFlow invalidateIntrinsicContentSize];
 }
 
 - (void)saveSearchHistory {
