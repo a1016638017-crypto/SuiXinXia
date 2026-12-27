@@ -184,7 +184,30 @@ def cmd_publish(args):
         sys.exit(f"未找到同步脚本：{script}\n请把 announcements.json 提交到 GitHub 仓库 main 分支根目录（随心下-ObjC版/announcements.json）。")
     msg = args.message or "chore: update cloud announcements"
     subprocess.run(["bash", script, msg], check=True)
-    print("云公告已发布到 GitHub（main 分支）。App 下拉刷新即可看到。")
+
+    # 再通过 GitHub 文件接口覆盖上传一次 announcements.json：
+    # 每次覆盖都是新的文件版本，GitHub 原始地址会立刻返回新内容，避免等待 CDN 缓存过期。
+    import base64
+    repo = "a1016638017-crypto/SuiXinXia"
+    path = "announcements.json"
+    content_b64 = base64.b64encode(open(DATA_FILE, "rb").read()).decode()
+    remote_sha = subprocess.check_output(
+        ["gh", "api", f"repos/{repo}/contents/{path}?ref=main", "--jq", ".sha"],
+        text=True,
+    ).strip()
+    payload = json.dumps({
+        "message": (args.message or "chore: update cloud announcements") + " (overwrite)",
+        "content": content_b64,
+        "sha": remote_sha,
+        "branch": "main",
+    })
+    resp = subprocess.run(
+        ["gh", "api", "--method", "PUT", f"repos/{repo}/contents/{path}", "--input", "-"],
+        input=payload, text=True, capture_output=True,
+    )
+    if resp.returncode != 0:
+        sys.exit(f"覆盖上传 announcements.json 失败：{resp.stderr.strip() or resp.stdout.strip()}")
+    print("云公告已发布并覆盖上传到 GitHub（main 分支）。App 下拉刷新即可立即看到。")
 
 
 def add_common_content_args(p):
