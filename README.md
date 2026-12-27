@@ -1,8 +1,14 @@
-# 随心下 · 纯 Objective-C 全功能版 v2.10.5（Linux 交叉编译直出未签名 IPA）
+# 随心下 · 纯 Objective-C 全功能版 v2.10.6（Linux 交叉编译直出未签名 IPA）
 
 > 源码仓库：https://github.com/a1016638017-crypto/SuiXinXia （公开仓库，AGPL-3.0-or-later；完整源码同时随安装包附带「随心下-ObjC版源码.zip」）
 >
-> 版本号：`CFBundleShortVersionString = 2.10.5`，`CFBundleVersion = 40`（定义在 `native/Info.plist`；App 内「设置 › 版本」直接读取 Info.plist 显示，不再写死）。以后升版本只改 `Info.plist` 这两个字段即可。
+> 版本号：`CFBundleShortVersionString = 2.10.6`，`CFBundleVersion = 41`（定义在 `native/Info.plist`；App 内「设置 › 版本」直接读取 Info.plist 显示，不再写死）。以后升版本只改 `Info.plist` 这两个字段即可。
+
+## v2.10.6 更新（音乐页移除热门搜索并调整最近搜索位置）
+
+- 音乐页删除「热门搜索」标题与推荐词标签，卡片只保留「最近搜索」。
+- 按截图箭头调换上下顺序：「最近搜索」卡片移到搜索框下方，欢迎空状态（图标 +「想听什么？」+ 副标题）移到卡片下方；没有搜索历史时自动隐藏卡片，只显示欢迎区。
+- 版本号 `2.10.6`（构建 `41`）。
 
 ## v2.10.5 更新（修复更新包直链难获取 + 切换网络后下载中断）
 

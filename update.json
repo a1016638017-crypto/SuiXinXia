@@ -1,13 +1,13 @@
 {
-  "latest_version": "2.10.5",
-  "minimum_version": "2.10.5",
+  "latest_version": "2.10.6",
+  "minimum_version": "2.10.6",
   "force": true,
   "enabled": true,
   "download_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/latest",
-  "ipa_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/download/v2.10.5/SuiXinXia-v2.10.5-unsigned.ipa",
-  "ipa_name": "SuiXinXia-v2.10.5-unsigned.ipa",
-  "ipa_size": 908864,
-  "ipa_sha256": "5cbb28f56811228d015dc30825e61d43edf5a638405b612d20e35d6139e46031",
-  "release_notes": "修复应用内更新获取安装包直链困难的问题；下载中切换 Wi-Fi / 移动网络会自动重试并继续下载，点按失败任务也能稳定续传。",
+  "ipa_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/download/v2.10.6/SuiXinXia-v2.10.6-unsigned.ipa",
+  "ipa_name": "SuiXinXia-v2.10.6-unsigned.ipa",
+  "ipa_size": 907634,
+  "ipa_sha256": "3dd30b676a3948ee6da64d82ec42b4b87cef2e574f5ac9478b8e373cc8ba059b",
+  "release_notes": "音乐页移除热门搜索；最近搜索卡片移到上方，欢迎空状态区移到下方。",
   "published_at": "2026-12-27"
 }

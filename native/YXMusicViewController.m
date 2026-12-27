@@ -186,12 +186,9 @@ static inline UIColor *YXMusicSourceColor(NSString *source) {
 @property (nonatomic, strong) UILabel *statusLabel;
 @property (nonatomic, strong) UITableView *tableView;
 @property (nonatomic, strong) UIView *emptyState;
+@property (nonatomic, strong) UIView *historyCard;
 @property (nonatomic, strong) UIView *historyHeaderRow;
 @property (nonatomic, strong) YXTagFlowView *historyFlow;
-@property (nonatomic, strong) UIView *historyDivider;
-@property (nonatomic, strong) UILabel *hotTitleLabel;
-@property (nonatomic, strong) YXTagFlowView *hotFlow;
-@property (nonatomic, copy) NSArray<NSString *> *hotWords;
 @property (nonatomic, strong) NSMutableArray<NSString *> *searchHistory;
 @property (nonatomic, strong) NSMutableArray<NSDictionary *> *songs;
 @property (nonatomic, strong) NSMutableArray<YXSourceChip *> *sourceButtons;
@@ -445,48 +442,7 @@ static inline UIColor *YXMusicSourceColor(NSString *source) {
     stack.spacing = 0;
     [scroll addSubview:stack];
 
-    // ===== 顶部欢迎区 =====
-    UIView *iconCircle = [UIView new];
-    iconCircle.translatesAutoresizingMaskIntoConstraints = NO;
-    iconCircle.backgroundColor = [YXAccentColor() colorWithAlphaComponent:0.11];
-    iconCircle.layer.cornerRadius = 38;
-    [stack addArrangedSubview:iconCircle];
-    [iconCircle.widthAnchor constraintEqualToConstant:76].active = YES;
-    [iconCircle.heightAnchor constraintEqualToConstant:76].active = YES;
-
-    UIImageView *icon = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"music.note.list"]];
-    icon.translatesAutoresizingMaskIntoConstraints = NO;
-    icon.tintColor = YXAccentColor();
-    icon.contentMode = UIViewContentModeScaleAspectFit;
-    [iconCircle addSubview:icon];
-    [NSLayoutConstraint activateConstraints:@[
-        [icon.centerXAnchor constraintEqualToAnchor:iconCircle.centerXAnchor],
-        [icon.centerYAnchor constraintEqualToAnchor:iconCircle.centerYAnchor],
-        [icon.widthAnchor constraintEqualToConstant:32],
-        [icon.heightAnchor constraintEqualToConstant:32],
-    ]];
-
-    UILabel *title = [UILabel new];
-    title.translatesAutoresizingMaskIntoConstraints = NO;
-    title.text = @"想听什么？";
-    title.font = [UIFont systemFontOfSize:22 weight:UIFontWeightBold];
-    title.textColor = [UIColor labelColor];
-    title.textAlignment = NSTextAlignmentCenter;
-    [stack addArrangedSubview:title];
-    [stack setCustomSpacing:14 afterView:iconCircle];
-
-    UILabel *sub = [UILabel new];
-    sub.translatesAutoresizingMaskIntoConstraints = NO;
-    sub.text = @"搜歌名、歌手，或粘贴音乐分享链接";
-    sub.font = [UIFont systemFontOfSize:14 weight:UIFontWeightRegular];
-    sub.textColor = [UIColor secondaryLabelColor];
-    sub.textAlignment = NSTextAlignmentCenter;
-    sub.numberOfLines = 2;
-    [stack addArrangedSubview:sub];
-    [stack setCustomSpacing:6 afterView:title];
-    [sub.widthAnchor constraintLessThanOrEqualToConstant:300].active = YES;
-
-    // ===== 搜索发现卡片（最近搜索 + 热门搜索，统一左对齐、自动换行） =====
+    // ===== 最近搜索卡片（仅保留最近搜索，已移除热门搜索；按箭头调整到欢迎区上方） =====
     UIView *card = [UIView new];
     card.translatesAutoresizingMaskIntoConstraints = NO;
     card.backgroundColor = [UIColor secondarySystemGroupedBackgroundColor];
@@ -494,8 +450,9 @@ static inline UIColor *YXMusicSourceColor(NSString *source) {
     card.layer.cornerCurve = kCACornerCurveContinuous;
     card.layer.borderWidth = 0.5;
     card.layer.borderColor = [[UIColor separatorColor] colorWithAlphaComponent:0.3].CGColor;
+    self.historyCard = card;
     [stack addArrangedSubview:card];
-    [stack setCustomSpacing:24 afterView:sub];
+    [stack setCustomSpacing:24 afterView:card];
     [card.widthAnchor constraintEqualToAnchor:stack.widthAnchor].active = YES;
 
     UIStackView *cardStack = [UIStackView new];
@@ -546,27 +503,46 @@ static inline UIColor *YXMusicSourceColor(NSString *source) {
     [cardStack addArrangedSubview:self.historyFlow];
     [cardStack setCustomSpacing:10 afterView:self.historyHeaderRow];
 
-    self.historyDivider = [UIView new];
-    self.historyDivider.translatesAutoresizingMaskIntoConstraints = NO;
-    self.historyDivider.backgroundColor = [[UIColor separatorColor] colorWithAlphaComponent:0.55];
-    [cardStack addArrangedSubview:self.historyDivider];
-    [self.historyDivider.heightAnchor constraintEqualToConstant:1].active = YES;
-    [cardStack setCustomSpacing:14 afterView:self.historyFlow];
-    [cardStack setCustomSpacing:14 afterView:self.historyDivider];
+    // ===== 欢迎空状态区（已下调到最近搜索卡片下方） =====
+    UIView *iconCircle = [UIView new];
+    iconCircle.translatesAutoresizingMaskIntoConstraints = NO;
+    iconCircle.backgroundColor = [YXAccentColor() colorWithAlphaComponent:0.11];
+    iconCircle.layer.cornerRadius = 38;
+    [stack addArrangedSubview:iconCircle];
+    [iconCircle.widthAnchor constraintEqualToConstant:76].active = YES;
+    [iconCircle.heightAnchor constraintEqualToConstant:76].active = YES;
 
-    // 热门搜索标题
-    self.hotTitleLabel = [UILabel new];
-    self.hotTitleLabel.translatesAutoresizingMaskIntoConstraints = NO;
-    self.hotTitleLabel.text = @"热门搜索";
-    self.hotTitleLabel.font = [UIFont systemFontOfSize:14 weight:UIFontWeightSemibold];
-    self.hotTitleLabel.textColor = [UIColor labelColor];
-    [cardStack addArrangedSubview:self.hotTitleLabel];
+    UIImageView *icon = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"music.note.list"]];
+    icon.translatesAutoresizingMaskIntoConstraints = NO;
+    icon.tintColor = YXAccentColor();
+    icon.contentMode = UIViewContentModeScaleAspectFit;
+    [iconCircle addSubview:icon];
+    [NSLayoutConstraint activateConstraints:@[
+        [icon.centerXAnchor constraintEqualToAnchor:iconCircle.centerXAnchor],
+        [icon.centerYAnchor constraintEqualToAnchor:iconCircle.centerYAnchor],
+        [icon.widthAnchor constraintEqualToConstant:32],
+        [icon.heightAnchor constraintEqualToConstant:32],
+    ]];
 
-    self.hotFlow = [YXTagFlowView new];
-    self.hotFlow.translatesAutoresizingMaskIntoConstraints = NO;
-    self.hotFlow.preferredWidth = MAX(220, UIScreen.mainScreen.bounds.size.width - 44 - 32);
-    [cardStack addArrangedSubview:self.hotFlow];
-    [cardStack setCustomSpacing:10 afterView:self.hotTitleLabel];
+    UILabel *title = [UILabel new];
+    title.translatesAutoresizingMaskIntoConstraints = NO;
+    title.text = @"想听什么？";
+    title.font = [UIFont systemFontOfSize:22 weight:UIFontWeightBold];
+    title.textColor = [UIColor labelColor];
+    title.textAlignment = NSTextAlignmentCenter;
+    [stack addArrangedSubview:title];
+    [stack setCustomSpacing:14 afterView:iconCircle];
+
+    UILabel *sub = [UILabel new];
+    sub.translatesAutoresizingMaskIntoConstraints = NO;
+    sub.text = @"搜歌名、歌手，或粘贴音乐分享链接";
+    sub.font = [UIFont systemFontOfSize:14 weight:UIFontWeightRegular];
+    sub.textColor = [UIColor secondaryLabelColor];
+    sub.textAlignment = NSTextAlignmentCenter;
+    sub.numberOfLines = 2;
+    [stack addArrangedSubview:sub];
+    [stack setCustomSpacing:6 afterView:title];
+    [sub.widthAnchor constraintLessThanOrEqualToConstant:300].active = YES;
 
     [NSLayoutConstraint activateConstraints:@[
         [scroll.topAnchor constraintEqualToAnchor:self.tableView.topAnchor],
@@ -581,7 +557,6 @@ static inline UIColor *YXMusicSourceColor(NSString *source) {
         [stack.widthAnchor constraintEqualToAnchor:scroll.frameLayoutGuide.widthAnchor constant:-44],
     ]];
 
-    self.hotWords = @[@"晴天", @"稻香", @"夜曲", @"七里香", @"告白气球", @"孤勇者"];
     [self refreshHistoryUI];
 }
 
@@ -612,28 +587,10 @@ static inline UIColor *YXMusicSourceColor(NSString *source) {
     }
     [self.historyFlow setTagViews:hisTags];
     BOOL hasHistory = (hisTags.count > 0);
+    self.historyCard.hidden = !hasHistory;
     self.historyHeaderRow.hidden = !hasHistory;
     self.historyFlow.hidden = !hasHistory;
-    self.historyDivider.hidden = !hasHistory;
-
-    // 热门词过滤掉已经在最近搜索里的，避免同一页出现重复标签
-    NSMutableArray<UIView *> *hotTags = [NSMutableArray array];
-    for (NSString *w in self.hotWords) {
-        BOOL duplicated = NO;
-        for (NSString *old in self.searchHistory) {
-            if ([old caseInsensitiveCompare:w] == NSOrderedSame) { duplicated = YES; break; }
-        }
-        if (duplicated) continue;
-        UIButton *b = [self makeTagButtonWithTitle:w action:@selector(onSuggestionTapped:)];
-        [hotTags addObject:b];
-    }
-    [self.hotFlow setTagViews:hotTags];
-    BOOL hasHot = (hotTags.count > 0);
-    self.hotTitleLabel.hidden = !hasHot;
-    self.hotFlow.hidden = !hasHot;
-
     [self.historyFlow invalidateIntrinsicContentSize];
-    [self.hotFlow invalidateIntrinsicContentSize];
 }
 
 - (void)saveSearchHistory {
@@ -794,10 +751,6 @@ static inline UIColor *YXMusicSourceColor(NSString *source) {
     return YES;
 }
 
-- (void)onSuggestionTapped:(UIButton *)sender {
-    self.searchField.text = sender.currentTitle ?: @"";
-    [self onSearchTapped];
-}
 
 - (void)updateEmptyState {
     BOOL empty = self.songs.count == 0;
