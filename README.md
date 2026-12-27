@@ -1,8 +1,19 @@
-# 随心下 · 纯 Objective-C 全功能版 v2.10.2（Linux 交叉编译直出未签名 IPA）
+# 随心下 · 纯 Objective-C 全功能版 v2.10.3（Linux 交叉编译直出未签名 IPA）
 
 > 源码仓库：https://github.com/a1016638017-crypto/SuiXinXia （公开仓库，AGPL-3.0-or-later；完整源码同时随安装包附带「随心下-ObjC版源码.zip」）
 >
-> 版本号：`CFBundleShortVersionString = 2.10.2`，`CFBundleVersion = 37`（定义在 `native/Info.plist`；App 内「设置 › 版本」直接读取 Info.plist 显示，不再写死）。以后升版本只改 `Info.plist` 这两个字段即可。
+> 版本号：`CFBundleShortVersionString = 2.10.3`，`CFBundleVersion = 38`（定义在 `native/Info.plist`；App 内「设置 › 版本」直接读取 Info.plist 显示，不再写死）。以后升版本只改 `Info.plist` 这两个字段即可。
+
+## v2.10.3 更新（全新心形下载图标）
+
+- App 图标更换为用户提供的心形 + 向下箭头标志：去掉原图水印，重绘为深海军蓝渐变背景 + 白色符号的 1024 完整方形图标，并同步生成 120px / 180px 图标资源。
+- 版本号 `2.10.3`（构建 `38`）。
+
+## v2.10.3 更新（全新黑白爱心图标 + 强制更新）
+
+- 应用图标更换为白底黑色爱心花束图标（去除原图水印，重新居中排版并生成 1024 / 180 / 120 三种尺寸）。
+- 本版本启用强制更新：`update.json` 设置 `"force": true` 且 `"minimum_version": "2.10.3"`，旧版本启动后会要求先更新才能继续使用。
+- 版本号 `2.10.3`（构建 `38`）。
 
 ## v2.10.2 更新（修复账号页在线绿点被 Logo 遮挡）
 
