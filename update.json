@@ -1,13 +1,13 @@
 {
-  "latest_version": "2.10.2",
-  "minimum_version": "1.0.0",
-  "force": false,
+  "latest_version": "2.10.3",
+  "minimum_version": "2.10.3",
+  "force": true,
   "enabled": true,
   "download_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/latest",
-  "ipa_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/download/v2.10.2/SuiXinXia-v2.10.2-unsigned.ipa",
-  "ipa_name": "SuiXinXia-v2.10.2-unsigned.ipa",
-  "ipa_size": 1741594,
-  "ipa_sha256": "262993737d3cf91540fa79a0e918c16ab0ba47ac7be2c1cfbe37b76849097420",
-  "release_notes": "修复账号页已登录平台的在线绿点被平台 Logo 遮挡的问题：调整层级让绿点显示在图标之上，并微调到图标右下角。",
+  "ipa_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/download/v2.10.3/SuiXinXia-v2.10.3-unsigned.ipa",
+  "ipa_name": "SuiXinXia-v2.10.3-unsigned.ipa",
+  "ipa_size": 905115,
+  "ipa_sha256": "039831ff30c2defe40cf85a634976fa2ca21d417c3643fa6994fa1c8a3692069",
+  "release_notes": "应用图标更换为全新白底黑色爱心图标；本版本为强制更新版本，旧版本需更新后才能继续使用。",
   "published_at": "2026-12-27"
 }
