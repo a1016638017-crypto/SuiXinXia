@@ -1,8 +1,14 @@
-# 随心下 · 纯 Objective-C 全功能版 v2.10.9（Linux 交叉编译直出未签名 IPA）
+# 随心下 · 纯 Objective-C 全功能版 v2.10.10（Linux 交叉编译直出未签名 IPA）
 
 > 源码仓库：https://github.com/a1016638017-crypto/SuiXinXia （公开仓库，AGPL-3.0-or-later；完整源码同时随安装包附带「随心下-ObjC版源码.zip」）
 >
-> 版本号：`CFBundleShortVersionString = 2.10.9`，`CFBundleVersion = 44`（定义在 `native/Info.plist`；App 内「设置 › 版本」直接读取 Info.plist 显示，不再写死）。以后升版本只改 `Info.plist` 这两个字段即可。
+> 版本号：`CFBundleShortVersionString = 2.10.10`，`CFBundleVersion = 45`（定义在 `native/Info.plist`；App 内「设置 › 版本」直接读取 Info.plist 显示，不再写死）。以后升版本只改 `Info.plist` 这两个字段即可。
+
+## v2.10.10 更新（加强开发者验证密钥强度）
+
+- 开发者验证密钥增加本地强度校验：至少 64 个字符，且必须同时包含数字、大写字母、小写字母和特殊符号；不符合会直接提示，不发送云端。
+- 仍使用 GitHub 云端验证身份，密钥不写入本地；推荐使用 Fine-grained PAT（约 93 位），Classic 40 位 token 会被拒绝。
+- 版本号 `2.10.10`（构建 `45`）。
 
 ## v2.10.9 更新（云公告开发者管理）
 

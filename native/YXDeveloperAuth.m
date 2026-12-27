@@ -37,7 +37,7 @@ static YXDeveloperAuth *gYXDeveloperAuth = nil;
     gYXDeveloperAuth.completion = completion;
 
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"开发者身份验证"
-                                                                   message:@"请选择内容为开发者验证密钥的文本文件。\n密钥只用于向云端验证身份，验证通过后仅保存在本次运行内存中。"
+                                                                   message:@"请选择内容为开发者验证密钥的文本文件。\n密钥至少 64 个字符，需包含数字、大写字母、小写字母和特殊符号。\n密钥只用于向云端验证身份，验证通过后仅保存在本次运行内存中。"
                                                             preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:@"选择密钥文件" style:UIAlertActionStyleDefault handler:^(UIAlertAction * _Nonnull action) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.28 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{

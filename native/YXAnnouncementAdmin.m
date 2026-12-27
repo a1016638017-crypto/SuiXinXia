@@ -62,6 +62,29 @@ static NSString *const kYXAdminAllowedLogin = @"a1016638017-crypto";
     return key;
 }
 
+- (nullable NSString *)keyStrengthError:(NSString *)key {
+    if (key.length < 64) {
+        return [NSString stringWithFormat:@"开发者验证密钥至少需要 64 个字符（当前 %lu 个）", (unsigned long)key.length];
+    }
+    BOOL hasLower = NO, hasUpper = NO, hasDigit = NO, hasSpecial = NO;
+    for (NSUInteger i = 0; i < key.length; i++) {
+        unichar c = [key characterAtIndex:i];
+        if (c >= 'a' && c <= 'z') hasLower = YES;
+        else if (c >= 'A' && c <= 'Z') hasUpper = YES;
+        else if (c >= '0' && c <= '9') hasDigit = YES;
+        else if (![[NSCharacterSet whitespaceAndNewlineCharacterSet] characterIsMember:c]) hasSpecial = YES;
+    }
+    NSMutableArray<NSString *> *missing = [NSMutableArray array];
+    if (!hasDigit) [missing addObject:@"数字"];
+    if (!hasLower) [missing addObject:@"小写字母"];
+    if (!hasUpper) [missing addObject:@"大写字母"];
+    if (!hasSpecial) [missing addObject:@"特殊符号"];
+    if (missing.count > 0) {
+        return [NSString stringWithFormat:@"开发者验证密钥还需包含：%@", [missing componentsJoinedByString:@"、"]];
+    }
+    return nil;
+}
+
 - (NSMutableURLRequest *)requestWithURL:(NSString *)urlString
                                  method:(NSString *)method
                                   token:(NSString *)token
@@ -107,6 +130,11 @@ static NSString *const kYXAdminAllowedLogin = @"a1016638017-crypto";
     NSString *clean = [self cleanKey:key];
     if (clean.length == 0) {
         [self notify:^{ completion(NO, @"密钥文件内容为空"); }];
+        return;
+    }
+    NSString *strengthError = [self keyStrengthError:clean];
+    if (strengthError.length > 0) {
+        [self notify:^{ completion(NO, strengthError); }];
         return;
     }
 
