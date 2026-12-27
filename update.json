@@ -1,13 +1,13 @@
 {
-  "latest_version": "2.9.5",
+  "latest_version": "2.10.0",
   "minimum_version": "1.0.0",
   "force": false,
   "enabled": true,
   "download_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/latest",
-  "ipa_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/download/v2.9.5/SuiXinXia-v2.9.5-unsigned.ipa",
-  "ipa_name": "SuiXinXia-v2.9.5-unsigned.ipa",
-  "ipa_size": 1505846,
-  "ipa_sha256": "a5ef060ee6786bb2d9dc7427dc92dd996a988cdaa5a0e315e8f01945b0757d29",
-  "release_notes": "所有下载严格按用户设置的默认线程数执行（含应用更新、HLS、DASH 音轨）；修复启动更新弹窗过几秒自动消失的问题。",
+  "ipa_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/download/v2.10.0/SuiXinXia-v2.10.0-unsigned.ipa",
+  "ipa_name": "SuiXinXia-v2.10.0-unsigned.ipa",
+  "ipa_size": 1514188,
+  "ipa_sha256": "e51c3ca65386620b197a8666ea6b5fad69125d9cc4fffbc924a333e7810e849b",
+  "release_notes": "Apple / iOS 原生风格 UI 整体改造：系统蓝强调色、原生半透明导航栏与标签栏、SF Pro 大标题与字重层级；解析、音乐、下载、账号、设置页统一为轻量分组卡片、SF Symbols 图标与原生列表；所有原有功能不变。",
   "published_at": "2026-12-27"
 }
