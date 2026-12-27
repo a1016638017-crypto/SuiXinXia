@@ -1,13 +1,13 @@
 {
-  "latest_version": "2.9.3",
+  "latest_version": "2.9.4",
   "minimum_version": "1.0.0",
   "force": false,
   "enabled": true,
   "download_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/latest",
-  "ipa_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/download/v2.9.3/SuiXinXia-v2.9.3-unsigned.ipa",
-  "ipa_name": "SuiXinXia-v2.9.3-unsigned.ipa",
-  "ipa_size": 1504012,
-  "ipa_sha256": "fe0becd3b2e1e8dbfd1dc1c40cd403942c39d90912319bb5ac9d7d7493e4138f",
-  "release_notes": "音乐页空状态界面优化：欢迎区居中，下方统一圆角「搜索发现」卡片，最近搜索与热门搜索统一左对齐、自动换行，标签不再错位或重复。",
+  "ipa_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/download/v2.9.4/SuiXinXia-v2.9.4-unsigned.ipa",
+  "ipa_name": "SuiXinXia-v2.9.4-unsigned.ipa",
+  "ipa_size": 1505175,
+  "ipa_sha256": "5fe516f6587480c0eb2740dc542da5191efd3556f73988381395c60db63851ee",
+  "release_notes": "开屏文明网公益海报改为等比完整显示，不再裁切放大铺满屏幕；空白区域用同一张海报的深色模糊背景补齐，整张海报内容完整可见。",
   "published_at": "2026-12-27"
 }
