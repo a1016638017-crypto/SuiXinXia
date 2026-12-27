@@ -2,15 +2,21 @@
 
 > 源码仓库：https://github.com/a1016638017-crypto/SuiXinXia （公开仓库，AGPL-3.0-or-later；完整源码同时随安装包附带「随心下-ObjC版源码.zip」）
 >
-> 版本号：`CFBundleShortVersionString = 2.10.8`，`CFBundleVersion = 42`（定义在 `native/Info.plist`；App 内「设置 › 版本」直接读取 Info.plist 显示，不再写死）。以后升版本只改 `Info.plist` 这两个字段即可。
+> 版本号：`CFBundleShortVersionString = 2.10.8`，`CFBundleVersion = 43`（定义在 `native/Info.plist`；App 内「设置 › 版本」直接读取 Info.plist 显示，不再写死）。以后升版本只改 `Info.plist` 这两个字段即可。
 
-## v2.10.8 更新（新增云公告功能）
+## v2.10.8 更新（优化云公告刷新速度）
+
+- 云公告改为先读取 main 分支最新提交，再按该提交的不可变 raw 地址拉取 `announcements.json`，绕过 GitHub 原始地址数分钟 CDN 缓存；发布、修改或删除公告后下拉刷新即可看到最新内容。
+- 获取最新提交失败时自动回退到原地址。
+- 本版本为普通可选更新（`update.json` 默认 `force=false`、`minimum_version="0"`，不强制旧版本升级）。
+- 版本号 `2.10.8`（构建 `43`）。
+
+## v2.10.7 更新（新增云公告功能）
 
 - 新增「云公告」：云端 `announcements.json` 可发布多条公告，App 内通过解析页右上角铃铛图标或「设置 › 云公告」进入查看，列表展示标题 / 发布作者 / 时间 / 正文预览，点按进入详情；支持下拉刷新与离线缓存。
 - 每条公告支持可编辑字段：标题 `title`、发布作者 `authors`（可设置多名；未设置或为空时默认显示一名「随心下官方」）、时间 `time`（未编辑时自动使用发布时间 `published_at`）、正文 `body`；发布时间在新增时自动记录。
 - 新增管理工具 `announcements_admin.py`：支持列出 / 新增 / 编辑 / 删除 / 发布云公告（默认写入 `announcements.json`，`publish` 通过 `sync_github.sh` 推送到 GitHub）。
-- 本版本为普通可选更新（`update.json` 默认 `force=false`、`minimum_version="0"`，不强制旧版本升级）。
-- 版本号 `2.10.8`（构建 `42`）。
+- 版本号 `2.10.7`（构建 `42`）。
 
 ## v2.10.6 更新（音乐页移除热门搜索并调整最近搜索位置）
 
