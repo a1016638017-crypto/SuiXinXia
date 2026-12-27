@@ -1,23 +1,13 @@
 {
-  "updated_at" : "2026-12-27T23:19:42+08:00",
-  "note" : "管理员账号配置：仅保存加盐哈希与密码派生密钥加密的发布凭证，不保存明文密码。",
-  "permissions_schema" : {
-    "announcement_delete" : "删除云公告",
-    "announcement_publish" : "发布云公告",
-    "announcement_edit" : "编辑云公告（含置顶）"
-  },
-  "iterations" : 120000,
-  "algorithm" : "PBKDF2-HMAC-SHA256",
-  "version" : 1,
   "users" : [
     {
       "token_encrypted" : "xC9dYTtXEUKNl5J1HrLLmKnZ9vlgfajjZS\/Ij1qepB75jn4vPF\/OyUtnytUIEykX",
       "password_algorithm" : "PBKDF2-HMAC-SHA256",
       "password_iterations" : 120000,
       "permissions" : {
+        "announcement_edit" : true,
         "announcement_delete" : true,
-        "announcement_publish" : true,
-        "announcement_edit" : true
+        "announcement_publish" : true
       },
       "permission_level" : 1,
       "password_hash_algorithm" : "SHA-256",
@@ -37,16 +27,16 @@
       "password_algorithm" : "PBKDF2-HMAC-SHA256",
       "password_iterations" : 120000,
       "permissions" : {
+        "announcement_edit" : true,
         "announcement_delete" : true,
-        "announcement_publish" : true,
-        "announcement_edit" : true
+        "announcement_publish" : true
       },
       "permission_level" : 2,
       "password_hash_algorithm" : "SHA-256",
       "salt" : "Fytc7Q5kOngXbERG9by9\/w==",
-      "display_name" : "王总CEO",
+      "display_name" : "CEO",
       "level" : 2,
-      "username" : "王总CEO",
+      "username" : "CEO",
       "role" : "level2",
       "token_cipher" : "AES-256-CBC",
       "permission_title" : "二级权限",
@@ -59,9 +49,9 @@
       "password_iterations" : 120000,
       "password_algorithm" : "PBKDF2-HMAC-SHA256",
       "permissions" : {
+        "announcement_publish" : true,
         "announcement_edit" : true,
-        "announcement_delete" : true,
-        "announcement_publish" : true
+        "announcement_delete" : true
       },
       "permission_level" : 2,
       "password_hash_algorithm" : "SHA-256",
@@ -76,9 +66,19 @@
       "iv" : "uaCtYlYQQRwhkxyNXaX79Q=="
     }
   ],
+  "note" : "管理员账号配置：仅保存加盐哈希与密码派生密钥加密的发布凭证，不保存明文密码。",
+  "permissions_schema" : {
+    "announcement_edit" : "编辑云公告（含置顶）",
+    "announcement_delete" : "删除云公告",
+    "announcement_publish" : "发布云公告"
+  },
+  "iterations" : 120000,
+  "updated_at" : "2026-12-27T23:24:12+08:00",
   "permission_levels" : {
     "1" : "一级权限（最高权限）",
     "2" : "二级权限",
     "3" : "三级权限（普通用户，只读）"
-  }
+  },
+  "algorithm" : "PBKDF2-HMAC-SHA256",
+  "version" : 1
 }
