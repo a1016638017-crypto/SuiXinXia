@@ -33,6 +33,7 @@
 @property (nonatomic, assign) BOOL done;
 @property (nonatomic, assign) BOOL checking;
 @property (nonatomic, assign) BOOL observing;
+@property (nonatomic, assign) BOOL usesDesktopViewport;
 @property (nonatomic, copy) NSString *lastTriedCredential;
 @property (nonatomic, assign) NSTimeInterval lastTryTime;
 @end
@@ -115,15 +116,17 @@
 
     WKWebViewConfiguration *config = [WKWebViewConfiguration new];
     config.websiteDataStore = [WKWebsiteDataStore nonPersistentDataStore];
-    // 小红书登录页按云析的 loginViewportWidth = 1280 处理：强制桌面宽度渲染，WebView 自动缩放到整页可见，可双指放大
-    if (self.isVideo && self.platform == (NSInteger)YXVideoPlatformXhs) {
-        NSString *js = @"(function(){var m=document.querySelector('meta[name=\"viewport\"]');"
-                        "if(!m){m=document.createElement('meta');m.name='viewport';(document.head||document.documentElement).appendChild(m);}"
-                        "m.setAttribute('content','width=1280, user-scalable=yes');})()";
-        WKUserScript *script = [[WKUserScript alloc] initWithSource:js
-                                                       injectionTime:WKUserScriptInjectionTimeAtDocumentEnd
-                                                    forMainFrameOnly:YES];
-        [config.userContentController addUserScript:script];
+    // 桌面 UA 的登录页（百度/迅雷/夸克/UC/115/123/小红书等）统一按 1280 桌面宽度渲染：
+    // 页面自带的 width=device-width 会让桌面版布局溢出屏幕，导致看不到/点不到登录按钮；固定 1280 后 WebView 自动缩放整页可见，且可双指放大。
+    self.usesDesktopViewport = [self.loginUA isEqualToString:YXUserAgentChrome];
+    if (self.usesDesktopViewport) {
+        NSString *js = @"(function(){try{var c='width=1280, user-scalable=yes, maximum-scale=5.0';var m=document.querySelector('meta[name=\"viewport\"]');if(!m){m=document.createElement('meta');m.name='viewport';(document.head||document.documentElement).appendChild(m);}m.setAttribute('content',c);}catch(e){}})()";
+        [config.userContentController addUserScript:[[WKUserScript alloc] initWithSource:js
+                                                                       injectionTime:WKUserScriptInjectionTimeAtDocumentStart
+                                                                    forMainFrameOnly:YES]];
+        [config.userContentController addUserScript:[[WKUserScript alloc] initWithSource:js
+                                                                       injectionTime:WKUserScriptInjectionTimeAtDocumentEnd
+                                                                    forMainFrameOnly:YES]];
     }
     self.webView = [[WKWebView alloc] initWithFrame:CGRectZero configuration:config];
     self.webView.translatesAutoresizingMaskIntoConstraints = NO;
@@ -252,6 +255,11 @@
 }
 
 - (void)webView:(WKWebView *)webView didFinishNavigation:(WKNavigation *)navigation {
+    // 部分页面加载后会用脚本重写 viewport（如百度/迅雷/123），加载完成后再强制一次桌面视口
+    if (self.usesDesktopViewport) {
+        NSString *js = @"(function(){try{var c='width=1280, user-scalable=yes, maximum-scale=5.0';var m=document.querySelector('meta[name=\"viewport\"]');if(!m){m=document.createElement('meta');m.name='viewport';(document.head||document.documentElement).appendChild(m);}m.setAttribute('content',c);}catch(e){}})()";
+        [webView evaluateJavaScript:js completionHandler:nil];
+    }
     [self captureForce:NO];
 }
 

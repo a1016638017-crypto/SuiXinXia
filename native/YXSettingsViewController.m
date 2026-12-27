@@ -24,7 +24,7 @@ static NSString *const kYXKeyThreads = @"defaultThreads";
 /// 版本号一律从 Info.plist 读取（CFBundleShortVersionString + CFBundleVersion），改版本只改 Info.plist 即可
 - (NSString *)versionDisplayText {
     NSDictionary *info = [[NSBundle mainBundle] infoDictionary];
-    NSString *shortVersion = [info[@"CFBundleShortVersionString"] isKindOfClass:[NSString class]] ? info[@"CFBundleShortVersionString"] : @"2.15.1";
+    NSString *shortVersion = [info[@"CFBundleShortVersionString"] isKindOfClass:[NSString class]] ? info[@"CFBundleShortVersionString"] : @"2.15.2";
     NSString *buildVersion = [info[@"CFBundleVersion"] isKindOfClass:[NSString class]] ? info[@"CFBundleVersion"] : @"";
     if (buildVersion.length > 0) return [NSString stringWithFormat:@"%@（构建 %@）· 全功能版", shortVersion, buildVersion];
     return [NSString stringWithFormat:@"%@ · 全功能版", shortVersion];

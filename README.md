@@ -1,8 +1,15 @@
-# 随心下 · 纯 Objective-C 全功能版 v2.15.1（Linux 交叉编译直出未签名 IPA）
+# 随心下 · 纯 Objective-C 全功能版 v2.15.2（Linux 交叉编译直出未签名 IPA）
 
 > 源码仓库：https://github.com/a1016638017-crypto/SuiXinXia （公开仓库，AGPL-3.0-or-later；完整源码同时随安装包附带「随心下-ObjC版源码.zip」）
 >
-> 版本号：`CFBundleShortVersionString = 2.15.1`，`CFBundleVersion = 51`（定义在 `native/Info.plist`；App 内「设置 › 版本」直接读取 Info.plist 显示，不再写死）。以后升版本只改 `Info.plist` 这两个字段即可。
+> 版本号：`CFBundleShortVersionString = 2.15.2`，`CFBundleVersion = 52`（定义在 `native/Info.plist`；App 内「设置 › 版本」直接读取 Info.plist 显示，不再写死）。以后升版本只改 `Info.plist` 这两个字段即可。
+
+## v2.15.2 更新（网盘提取码记录、登录页缩放修复、123 云盘网页登录）
+
+- 解析历史会记录网盘解析时手动输入的提取码：列表显示提取码，点击历史自动回填提取码并直接解析，复制菜单变为「复制链接和提取码」。
+- 网盘网页登录统一注入 `width=1280` 桌面视口（文档开始、结束及加载完成后各强制一次，允许双指缩放），修复百度网盘、迅雷网盘等桌面登录页排版溢出导致看不到或点不到登录按钮的问题；迅雷登录改为直达登录页。
+- 123 云盘账号改为网页登录，支持手机号 + 验证码；登录后从网页 `localStorage.authorToken` 读取令牌并校验保存，不再只支持账号密码。
+- 版本号 `2.15.2`（构建 `52`）。
 
 ## v2.15.1 更新（全局轻提示重写）
 

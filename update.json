@@ -1,13 +1,13 @@
 {
-  "latest_version": "2.15.1",
+  "latest_version": "2.15.2",
   "minimum_version": "0",
   "force": false,
   "enabled": true,
   "download_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/latest",
-  "ipa_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/download/v2.15.1/SuiXinXia-v2.15.1-unsigned.ipa",
-  "ipa_name": "SuiXinXia-v2.15.1-unsigned.ipa",
-  "ipa_size": 997773,
-  "ipa_sha256": "ffce50d8ff6812f7d0a30fec63f5a82ca3dfd1cb71d383a534739bd9b9df4a9f",
-  "release_notes": "重写全局轻提示：改为独立浮层 Window，不再跟随设置页等列表滚动；连续提示不叠乱、不误删，键盘弹出时自动上移。",
+  "ipa_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/download/v2.15.2/SuiXinXia-v2.15.2-unsigned.ipa",
+  "ipa_name": "SuiXinXia-v2.15.2-unsigned.ipa",
+  "ipa_size": 999487,
+  "ipa_sha256": "0a6e5813c683ac7eef1648643e988f1e0f60012d41c78023fb2c95b81190eac8",
+  "release_notes": "解析历史记录手动输入的网盘提取码；修复百度/迅雷等网页登录页缩放导致看不到或点不到登录按钮；123 云盘改为网页登录（支持手机号验证码）。",
   "published_at": "2026-12-27"
 }

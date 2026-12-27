@@ -421,8 +421,12 @@ static const NSUInteger kHistoryShow = 8;
         YXShowAlert(self, @"暂不支持", [NSString stringWithFormat:@"%@ 暂不支持解析，敬请期待", YXSharePlatformName(share.platform)]);
         return;
     }
-    NSString *pwd = share.pwd.length ? share.pwd : YXTrim(self.pwdField.text ?: @"");
+    NSString *inlinePwd = share.pwd ?: @"";
+    NSString *manualPwd = YXTrim(self.pwdField.text ?: @"");
+    NSString *pwd = inlinePwd.length ? inlinePwd : manualPwd;
     if (pwd.length) share.pwd = pwd;
+    // 用户手动输入的提取码一并记入解析历史，下次点历史自动带回；链接自带的提取码不重复记录
+    NSString *historyPwd = (inlinePwd.length == 0 && manualPwd.length > 0) ? manualPwd : @"";
     NSString *platformName = YXSharePlatformName(share.platform);
     [self setBusy:YES message:[NSString stringWithFormat:@"正在打开 %@ 分享…", platformName]];
     __weak typeof(self) weakSelf = self;
@@ -442,7 +446,7 @@ static const NSUInteger kHistoryShow = 8;
                 YXShowAlert(s, @"打开分享失败", error.localizedDescription.length ? error.localizedDescription : @"请检查分享链接是否有效");
                 return;
             }
-            [s addHistoryWithText:text title:session.title.length ? session.title : platformName platformName:platformName];
+            [s addHistoryWithText:text title:session.title.length ? session.title : platformName platformName:platformName pwd:historyPwd];
             YXShareBrowserViewController *vc = [[YXShareBrowserViewController alloc] initWithSession:session resolver:resolver];
             [s.navigationController pushViewController:vc animated:YES];
         });
@@ -472,7 +476,7 @@ static const NSUInteger kHistoryShow = 8;
                 return;
             }
             NSString *title = result.title.length ? result.title : result.author;
-            [s addHistoryWithText:text title:title platformName:platformName];
+            [s addHistoryWithText:text title:title platformName:platformName pwd:@""];
             YXVideoResultViewController *vc = [[YXVideoResultViewController alloc] initWithResult:result];
             [s.navigationController pushViewController:vc animated:YES];
         });
@@ -492,7 +496,7 @@ static const NSUInteger kHistoryShow = 8;
             YXShowAlert(s, @"音乐链接解析失败", error.length ? error : @"没有解析到歌曲，请切到底部「音乐」页搜索歌名");
             return;
         }
-        [s addHistoryWithText:text title:title.length ? title : @"音乐" platformName:@"音乐"];
+        [s addHistoryWithText:text title:title.length ? title : @"音乐" platformName:@"音乐" pwd:@""];
         YXMusicViewController *vc = [[YXMusicViewController alloc] initWithSongs:songs title:title autoPlay:(songs.count == 1)];
         [s.navigationController pushViewController:vc animated:YES];
     }];
@@ -557,17 +561,19 @@ static const NSUInteger kHistoryShow = 8;
     return list;
 }
 
-- (void)addHistoryWithText:(NSString *)text title:(NSString *)title platformName:(NSString *)platformName {
+- (void)addHistoryWithText:(NSString *)text title:(NSString *)title platformName:(NSString *)platformName pwd:(NSString *)pwd {
     NSMutableArray *list = [[self historyEntries] mutableCopy];
     [list filterUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSDictionary *item, NSDictionary *bindings) {
         return ![item[@"text"] isEqual:text];
     }]];
-    [list insertObject:@{
+    NSMutableDictionary *entry = [@{
         @"text": text ?: @"",
         @"title": title ?: @"",
         @"platform": platformName ?: @"",
         @"date": @([[NSDate date] timeIntervalSince1970]),
-    } atIndex:0];
+    } mutableCopy];
+    if (pwd.length) entry[@"pwd"] = pwd;
+    [list insertObject:entry atIndex:0];
     if (list.count > kHistoryMax) [list removeObjectsInRange:NSMakeRange(kHistoryMax, list.count - kHistoryMax)];
     [[NSUserDefaults standardUserDefaults] setObject:list forKey:kHistoryKey];
     [self reloadHistoryUI];
@@ -625,7 +631,12 @@ static const NSUInteger kHistoryShow = 8;
         UILabel *subLabel = [UILabel new];
         subLabel.translatesAutoresizingMaskIntoConstraints = NO;
         double ts = [entry[@"date"] doubleValue];
-        subLabel.text = [NSString stringWithFormat:@"%@ · %@", platform, [self relativeTime:ts]];
+        NSString *savedPwd = YXStringify(entry[@"pwd"], @"");
+        if (savedPwd.length) {
+            subLabel.text = [NSString stringWithFormat:@"%@ · 提取码 %@ · %@", platform, savedPwd, [self relativeTime:ts]];
+        } else {
+            subLabel.text = [NSString stringWithFormat:@"%@ · %@", platform, [self relativeTime:ts]];
+        }
         subLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightRegular];
         subLabel.textColor = [UIColor secondaryLabelColor];
         [row addSubview:subLabel];
@@ -642,8 +653,10 @@ static const NSUInteger kHistoryShow = 8;
         menu.tintColor = [UIColor secondaryLabelColor];
         menu.showsMenuAsPrimaryAction = YES;
         NSString *entryText = YXStringify(entry[@"text"], @"");
-        UIAction *copy = [UIAction actionWithTitle:@"复制链接" image:[UIImage systemImageNamed:@"doc.on.doc"] identifier:nil handler:^(UIAction *a) {
-            [UIPasteboard generalPasteboard].string = entryText;
+        NSString *entryPwd = YXStringify(entry[@"pwd"], @"");
+        NSString *copyText = entryPwd.length ? [NSString stringWithFormat:@"%@\n提取码：%@", entryText, entryPwd] : entryText;
+        UIAction *copy = [UIAction actionWithTitle:(entryPwd.length ? @"复制链接和提取码" : @"复制链接") image:[UIImage systemImageNamed:@"doc.on.doc"] identifier:nil handler:^(UIAction *a) {
+            [UIPasteboard generalPasteboard].string = copyText;
         }];
         UIAction *remove = [UIAction actionWithTitle:@"删除" image:[UIImage systemImageNamed:@"trash"] identifier:nil handler:^(UIAction *a) {
             __strong typeof(weakSelf) s = weakSelf;
@@ -684,11 +697,14 @@ static const NSUInteger kHistoryShow = 8;
     NSArray<NSDictionary *> *entries = [self historyEntries];
     NSInteger index = sender.tag;
     if (index < 0 || index >= (NSInteger)entries.count) return;
-    NSString *text = YXStringify(entries[(NSUInteger)index][@"text"], @"");
+    NSDictionary *entry = entries[(NSUInteger)index];
+    NSString *text = YXStringify(entry[@"text"], @"");
     if (text.length == 0) return;
+    NSString *savedPwd = YXStringify(entry[@"pwd"], @"");
     self.inputView.text = text;
-    self.pwdField.text = @"";
+    self.pwdField.text = savedPwd;
     [self textViewDidChange:self.inputView];
+    // 若历史里的链接不带内嵌提取码，把记录的提取码填回输入框后直接解析
     [self onParse];
 }
 

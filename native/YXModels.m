@@ -24,7 +24,7 @@ static NSArray<NSDictionary *> *YXSharePlatformTable(void) {
               @"pwdLogin": @NO, @"iphoneUA": @NO, @"available": @YES,
               @"benefit": @"未登录可游客下载；登录后视频可取原画直链"},
             @{@"key": @"xunlei", @"name": @"迅雷网盘", @"tint": @0x2A8CF0,
-              @"login": @"https://pan.xunlei.com/", @"domain": @"xunlei.com", @"cookies": @[],
+              @"login": @"https://pan.xunlei.com/login", @"domain": @"xunlei.com", @"cookies": @[],
               @"pwdLogin": @NO, @"iphoneUA": @NO, @"available": @YES, @"xunleiScript": @YES,
               @"benefit": @"浏览分享无需登录；下载需网页登录（经临时转存取链，取完即删）"},
             @{@"key": @"baidu", @"name": @"百度网盘", @"tint": @0x2468F2,
@@ -36,9 +36,9 @@ static NSArray<NSDictionary *> *YXSharePlatformTable(void) {
               @"pwdLogin": @NO, @"iphoneUA": @YES, @"available": @YES,
               @"benefit": @"浏览分享无需登录；下载需要登录 139 网盘（和彩云）"},
             @{@"key": @"pan123", @"name": @"123 云盘", @"tint": @0x597DFC,
-              @"login": @"", @"domain": @"", @"cookies": @[],
-              @"pwdLogin": @YES, @"iphoneUA": @NO, @"available": @YES,
-              @"benefit": @"浏览分享无需登录；下载需要账号密码登录"},
+              @"login": @"https://yun.123pan.cn/login", @"domain": @"123pan.cn", @"cookies": @[],
+              @"pwdLogin": @NO, @"iphoneUA": @NO, @"available": @YES, @"pan123Script": @YES,
+              @"benefit": @"浏览分享无需登录；下载可网页登录（支持手机号验证码）"},
             @{@"key": @"pan115", @"name": @"115 网盘", @"tint": @0x2777F8,
               @"login": @"https://115.com/", @"domain": @"115.com", @"cookies": @[@"UID"],
               @"pwdLogin": @NO, @"iphoneUA": @NO, @"available": @YES,
@@ -136,10 +136,21 @@ NSString *const YXXunleiReadScript =
      "return encodeURIComponent(JSON.stringify(data));"
      "}catch(e){return ''}})()";
 
+/// 123 云盘网页版登录态在 localStorage 的 authorToken（JSON 字符串）；返回原始 token 供 Bearer 校验
+NSString *const YXPan123ReadScript =
+    @"(function(){try{"
+     "var raw=localStorage.getItem('authorToken');"
+     "if(!raw)return '';"
+     "if(raw.charAt(0)=='\"'){try{var parsed=JSON.parse(raw);if(typeof parsed==='string')return parsed;}catch(e){}}"
+     "return raw;"
+     "}catch(e){return ''}})()";
+
 NSString * _Nullable YXSharePlatformLoginScript(YXSharePlatform platform) {
     NSArray *table = YXSharePlatformTable();
     if (platform < 0 || (NSUInteger)platform >= table.count) return nil;
-    return [table[(NSUInteger)platform][@"xunleiScript"] boolValue] ? YXXunleiReadScript : nil;
+    if ([table[(NSUInteger)platform][@"xunleiScript"] boolValue]) return YXXunleiReadScript;
+    if ([table[(NSUInteger)platform][@"pan123Script"] boolValue]) return YXPan123ReadScript;
+    return nil;
 }
 
 NSString *YXSharePlatformLoginBenefit(YXSharePlatform platform) {
