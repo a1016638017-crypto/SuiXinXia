@@ -1,12 +1,7 @@
 {
   "version" : 1,
-  "updated_at" : "2026-12-27T23:28:06+08:00",
+  "updated_at" : "2026-12-27T23:29:31+08:00",
   "sessions" : {
-    "CEO" : {
-      "session_id" : "69B2E4E1-82BE-4D59-B5E7-E4A786118809",
-      "device_id" : "E2850CAA-06B3-457C-B429-FCCD12645A44",
-      "login_at" : "2026-12-27T23:28:05+08:00",
-      "device_name" : "iPhone"
-    }
+
   }
 }
