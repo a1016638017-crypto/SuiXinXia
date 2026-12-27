@@ -1,13 +1,13 @@
 {
-  "latest_version": "2.18.0",
+  "latest_version": "2.19.0",
   "minimum_version": "0",
   "force": false,
   "enabled": true,
   "download_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/latest",
-  "ipa_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/download/v2.18.0/SuiXinXia-v2.18.0-unsigned.ipa",
-  "ipa_name": "SuiXinXia-v2.18.0-unsigned.ipa",
-  "ipa_size": 1066942,
-  "ipa_sha256": "ed3acae05e8bdc45f0121fb6cb23e2cdc3f359b20c46342689c166def84f752d",
-  "release_notes": "设置页新增「高级管理」，仅一级权限账号登录后显示：可新增、编辑、移除二级账号，设置头像、用户名和重设密码；任意登录用户可在「个人信息 › 编辑个人资料」修改自己的头像、用户名和密码；密码只能重设不能查看。本版本为普通可选更新。",
+  "ipa_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/download/v2.19.0/SuiXinXia-v2.19.0-unsigned.ipa",
+  "ipa_name": "SuiXinXia-v2.19.0-unsigned.ipa",
+  "ipa_size": 1075029,
+  "ipa_sha256": "598a8a98beaa3d7381eaf9287637e55bb7acbc936eb5bf0a33b68854cd44f82b",
+  "release_notes": "高级管理新增权限管理：新增或编辑二级账号时可分别开关云公告发布、编辑（含置顶）、删除权限，二级账号默认全部开启；权限保存到云端 users.json 并自动同步到二级账号；云公告入口、编辑页与云端写入接口按权限逐项校验。本版本为普通可选更新。",
   "published_at": "2026-12-27"
 }
