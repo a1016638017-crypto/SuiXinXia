@@ -1,13 +1,13 @@
 {
-  "latest_version": "2.9.2",
+  "latest_version": "2.9.3",
   "minimum_version": "1.0.0",
   "force": false,
   "enabled": true,
   "download_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/latest",
-  "ipa_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/download/v2.9.2/SuiXinXia-v2.9.2-unsigned.ipa",
-  "ipa_name": "SuiXinXia-v2.9.2-unsigned.ipa",
-  "ipa_size": 1501513,
-  "ipa_sha256": "4eacc1861ff6bd984de2de3a647b1921f7ed3aaa587ef806afd52425164f4dbc",
-  "release_notes": "修复 QQ 音乐搜索 HTTP 500；更新改为应用内直链多线程下载、自动切到下载页并校验 SHA-256；下载记录卡片文字上下居中。",
+  "ipa_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/download/v2.9.3/SuiXinXia-v2.9.3-unsigned.ipa",
+  "ipa_name": "SuiXinXia-v2.9.3-unsigned.ipa",
+  "ipa_size": 1504012,
+  "ipa_sha256": "fe0becd3b2e1e8dbfd1dc1c40cd403942c39d90912319bb5ac9d7d7493e4138f",
+  "release_notes": "音乐页空状态界面优化：欢迎区居中，下方统一圆角「搜索发现」卡片，最近搜索与热门搜索统一左对齐、自动换行，标签不再错位或重复。",
   "published_at": "2026-12-27"
 }
