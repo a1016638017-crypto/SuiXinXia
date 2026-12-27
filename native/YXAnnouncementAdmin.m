@@ -41,7 +41,7 @@ static NSString *const kYXAdminContentsURL = @"https://api.github.com/repos/a101
 
 - (nullable NSString *)verifiedToken {
     YXUserAccountManager *manager = [YXUserAccountManager shared];
-    if (!manager.isLoggedIn || !manager.isAdmin) return nil;
+    if (!manager.canManageAnnouncements) return nil;
     return manager.token;
 }
 
@@ -271,8 +271,12 @@ static NSString *const kYXAdminContentsURL = @"https://api.github.com/repos/a101
         completion(NO, nil, @"当前公告缺少标识，无法删除");
         return;
     }
+    if (![[YXUserAccountManager shared] canDeleteAnnouncements]) {
+        completion(NO, nil, @"仅一级权限账号可以删除云公告");
+        return;
+    }
     if (!self.isVerified) {
-        completion(NO, nil, @"请先登录管理员账号");
+        completion(NO, nil, @"请先登录一级权限账号");
         return;
     }
     NSString *token = self.verifiedToken;

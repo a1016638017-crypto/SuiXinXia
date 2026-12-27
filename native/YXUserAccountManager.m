@@ -45,10 +45,27 @@ static NSString *YXAccLatestCommitSHA(NSData *data) {
     return [text substringWithRange:[match rangeAtIndex:1]];
 }
 
+static NSInteger YXAccParsePermissionLevel(NSDictionary *user) {
+    id value = user[@"permission_level"];
+    if (!value) value = user[@"level"];
+    NSInteger level = 0;
+    if ([value isKindOfClass:[NSNumber class]]) level = [(NSNumber *)value integerValue];
+    else if ([value isKindOfClass:[NSString class]]) level = [(NSString *)value integerValue];
+    if (level < 1 || level > 3) {
+        NSString *role = YXAccTrim(user[@"role"]).lowercaseString;
+        if ([role isEqualToString:@"admin"] || [role isEqualToString:@"level1"]) level = 1;
+        else if ([role isEqualToString:@"level2"]) level = 2;
+        else level = 3;
+    }
+    return level;
+}
+
 @interface YXUserAccountManager ()
 @property (nonatomic, copy, readwrite, nullable) NSString *username;
 @property (nonatomic, copy, readwrite, nullable) NSString *displayName;
 @property (nonatomic, copy, readwrite, nullable) NSString *role;
+@property (nonatomic, assign, readwrite) NSInteger permissionLevel;
+@property (nonatomic, assign) BOOL needsPermissionRefresh;
 @property (nonatomic, copy, readwrite, nullable) NSString *token;
 @property (nonatomic, copy, readwrite, nullable) NSString *sessionID;
 @property (nonatomic, copy) NSString *deviceID;
@@ -80,7 +97,12 @@ static NSString *YXAccLatestCommitSHA(NSData *data) {
         cfg.requestCachePolicy = NSURLRequestReloadIgnoringLocalCacheData;
         _session = [NSURLSession sessionWithConfiguration:cfg];
         _deviceID = [self loadOrCreateDeviceID];
+        _permissionLevel = 3;
         [self loadLocalSession];
+        if (self.isLoggedIn && self.needsPermissionRefresh) {
+            // 旧版本本地会话没有权限等级字段：用已保存的账号凭证向云端 users.json 刷新一次权限等级
+            [self refreshPermissionFromCloudIfNeeded];
+        }
         NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
         [nc addObserver:self selector:@selector(onAppDidBecomeActive:) name:UIApplicationDidBecomeActiveNotification object:nil];
         [nc addObserver:self selector:@selector(onAppDidEnterBackground:) name:UIApplicationDidEnterBackgroundNotification object:nil];
@@ -106,7 +128,53 @@ static NSString *YXAccLatestCommitSHA(NSData *data) {
 }
 
 - (BOOL)isAdmin {
-    return self.isLoggedIn && [self.role isEqualToString:@"admin"];
+    return [self canManageAnnouncements];
+}
+
+- (BOOL)canManageAnnouncements {
+    return self.isLoggedIn && (self.permissionLevel == 1 || self.permissionLevel == 2);
+}
+
+- (BOOL)canDeleteAnnouncements {
+    return self.isLoggedIn && self.permissionLevel == 1;
+}
+
+- (NSString *)permissionTitle {
+    if (self.permissionLevel == 1) return @"一级权限";
+    if (self.permissionLevel == 2) return @"二级权限";
+    return @"三级权限";
+}
+
+- (void)refreshPermissionFromCloudIfNeeded {
+    if (!self.isLoggedIn || !self.needsPermissionRefresh) return;
+    NSString *username = self.username;
+    if (username.length == 0) return;
+    __weak typeof(self) weakSelf = self;
+    [self fetchUsersJSONWithCompletion:^(NSDictionary * _Nullable config, NSString * _Nullable errorMessage) {
+        YXUserAccountManager *strongSelf = weakSelf;
+        if (!strongSelf || !config) return;
+        NSDictionary *user = nil;
+        for (id item in (NSArray *)config[@"users"]) {
+            if ([item isKindOfClass:[NSDictionary class]] && [YXAccTrim(((NSDictionary *)item)[@"username"]) isEqualToString:username]) {
+                user = (NSDictionary *)item;
+                break;
+            }
+        }
+        if (!user) return;
+        NSInteger level = YXAccParsePermissionLevel(user);
+        NSString *role = YXAccTrim(user[@"role"]);
+        if (role.length == 0) role = (level == 1 ? @"admin" : (level == 2 ? @"level2" : @"level3"));
+        NSString *displayName = YXAccTrim(user[@"display_name"]);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (![strongSelf.username isEqualToString:username]) return;
+            strongSelf.permissionLevel = level;
+            strongSelf.role = role;
+            if (displayName.length > 0) strongSelf.displayName = displayName;
+            strongSelf.needsPermissionRefresh = NO;
+            [strongSelf saveLocalSession];
+            [strongSelf notifyAccountChanged];
+        });
+    }];
 }
 
 #pragma mark - 钥匙串本地存储
@@ -177,7 +245,19 @@ static NSString *YXAccLatestCommitSHA(NSData *data) {
     }
     self.username = username;
     self.displayName = YXAccTrim(dict[@"display_name"]).length ? YXAccTrim(dict[@"display_name"]) : username;
-    self.role = YXAccTrim(dict[@"role"]).length ? YXAccTrim(dict[@"role"]) : @"user";
+    self.role = YXAccTrim(dict[@"role"]).length ? YXAccTrim(dict[@"role"]) : @"level3";
+    NSInteger savedLevel = 0;
+    id levelValue = dict[@"permission_level"];
+    if ([levelValue isKindOfClass:[NSNumber class]]) savedLevel = [(NSNumber *)levelValue integerValue];
+    else if ([levelValue isKindOfClass:[NSString class]]) savedLevel = [(NSString *)levelValue integerValue];
+    if (savedLevel >= 1 && savedLevel <= 3) {
+        self.permissionLevel = savedLevel;
+        self.needsPermissionRefresh = NO;
+    } else {
+        // 旧版本钥匙串没有权限等级：先按三级只读处理，随后向云端刷新为实际等级
+        self.permissionLevel = 3;
+        self.needsPermissionRefresh = YES;
+    }
     self.token = token;
     self.sessionID = sessionID;
 }
@@ -187,7 +267,8 @@ static NSString *YXAccLatestCommitSHA(NSData *data) {
     NSDictionary *dict = @{
         @"username": self.username ?: @"",
         @"display_name": self.displayName ?: self.username ?: @"",
-        @"role": self.role ?: @"user",
+        @"role": self.role ?: @"level3",
+        @"permission_level": @(self.permissionLevel),
         @"token": self.token ?: @"",
         @"session_id": self.sessionID ?: @"",
         @"device_id": self.deviceID ?: @"",
@@ -210,6 +291,8 @@ static NSString *YXAccLatestCommitSHA(NSData *data) {
     self.username = nil;
     self.displayName = nil;
     self.role = nil;
+    self.permissionLevel = 3;
+    self.needsPermissionRefresh = NO;
     self.token = nil;
     self.sessionID = nil;
     [self deleteKeychainForAccount:kYXAccKeychainSessionAccount];
@@ -572,8 +655,9 @@ static NSString *YXAccLatestCommitSHA(NSData *data) {
             [self finishLogin:NO message:@"云端账号登录凭证解密失败，请联系开发者" completion:completion];
             return;
         }
+        NSInteger permissionLevel = YXAccParsePermissionLevel(user);
         NSString *role = YXAccTrim(user[@"role"]);
-        if (role.length == 0) role = @"user";
+        if (role.length == 0) role = (permissionLevel == 1 ? @"admin" : (permissionLevel == 2 ? @"level2" : @"level3"));
         NSString *displayName = YXAccTrim(user[@"display_name"]);
         if (displayName.length == 0) displayName = username;
 
@@ -600,6 +684,8 @@ static NSString *YXAccLatestCommitSHA(NSData *data) {
                 strongSelf.username = username;
                 strongSelf.displayName = displayName;
                 strongSelf.role = role;
+                strongSelf.permissionLevel = permissionLevel;
+                strongSelf.needsPermissionRefresh = NO;
                 strongSelf.token = token;
                 strongSelf.sessionID = sessionID;
                 [strongSelf saveLocalSession];

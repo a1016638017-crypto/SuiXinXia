@@ -16,6 +16,7 @@
 #import "YXUI.h"
 #import "YXAnnouncementAdmin.h"
 #import "YXDeveloperAuth.h"
+#import "YXUserAccountManager.h"
 
 static NSString *const kYXAnnouncementsURL =
     @"https://raw.githubusercontent.com/a1016638017-crypto/SuiXinXia/main/announcements.json";
@@ -616,8 +617,8 @@ static NSArray<NSString *> *YXAnnounceEditorParseAuthors(NSString *raw) {
     [content addArrangedSubview:pinCard];
     [content setCustomSpacing:18 afterView:pinCard];
 
-    // 删除公告（仅编辑时显示）
-    if (editing) {
+    // 删除公告（仅编辑时显示，且仅一级权限可用）
+    if (editing && [[YXUserAccountManager shared] canDeleteAnnouncements]) {
         UIButton *deleteButton = [UIButton buttonWithType:UIButtonTypeSystem];
         deleteButton.translatesAutoresizingMaskIntoConstraints = NO;
         UIImageSymbolConfiguration *delCfg = [UIImageSymbolConfiguration configurationWithPointSize:16 weight:UIImageSymbolWeightMedium];
@@ -770,6 +771,10 @@ static NSArray<NSString *> *YXAnnounceEditorParseAuthors(NSString *raw) {
 
 - (void)onDeleteTapped {
     if (![self isEditing]) return;
+    if (![[YXUserAccountManager shared] canDeleteAnnouncements]) {
+        [self showAlertWithTitle:@"无权限" message:@"仅一级权限账号可以删除云公告，二级权限仅可发布和编辑公告。"];
+        return;
+    }
     __weak typeof(self) weakSelf = self;
     [YXDeveloperAuth verifyFromViewController:self completion:^(BOOL success, NSString * _Nullable message) {
         YXAnnouncementEditorViewController *strongSelf = weakSelf;

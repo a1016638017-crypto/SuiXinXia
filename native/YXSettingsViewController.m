@@ -107,7 +107,7 @@ static NSString *const kYXKeyThreads = @"defaultThreads";
 /// 版本号一律从 Info.plist 读取（CFBundleShortVersionString + CFBundleVersion），改版本只改 Info.plist 即可
 - (NSString *)versionDisplayText {
     NSDictionary *info = [[NSBundle mainBundle] infoDictionary];
-    NSString *shortVersion = [info[@"CFBundleShortVersionString"] isKindOfClass:[NSString class]] ? info[@"CFBundleShortVersionString"] : @"2.16.0";
+    NSString *shortVersion = [info[@"CFBundleShortVersionString"] isKindOfClass:[NSString class]] ? info[@"CFBundleShortVersionString"] : @"2.17.0";
     NSString *buildVersion = [info[@"CFBundleVersion"] isKindOfClass:[NSString class]] ? info[@"CFBundleVersion"] : @"";
     if (buildVersion.length > 0) return [NSString stringWithFormat:@"%@（构建 %@）· 全功能版", shortVersion, buildVersion];
     return [NSString stringWithFormat:@"%@ · 全功能版", shortVersion];
@@ -250,8 +250,7 @@ static NSString *const kYXKeyThreads = @"defaultThreads";
         YXUserAccountManager *manager = [YXUserAccountManager shared];
         if (manager.isLoggedIn) {
             NSString *name = manager.displayName.length ? manager.displayName : manager.username;
-            NSString *roleText = manager.isAdmin ? @"管理员账号" : @"普通账号";
-            [cell configureWithLoggedIn:YES username:name subtitle:[NSString stringWithFormat:@"%@ · 点击查看个人信息", roleText]];
+            [cell configureWithLoggedIn:YES username:name subtitle:[NSString stringWithFormat:@"%@ · 点击查看个人信息", manager.permissionTitle]];
         } else {
             [cell configureWithLoggedIn:NO username:nil subtitle:@"点击登录账号"];
         }

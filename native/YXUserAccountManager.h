@@ -23,11 +23,20 @@ extern NSString *const YXUserAccountDidChangeNotification;
 + (instancetype)shared;
 
 @property (nonatomic, assign, readonly) BOOL isLoggedIn;
+/// 兼容旧字段：一级 / 二级权限均为管理员级（可管理云公告）
 @property (nonatomic, assign, readonly) BOOL isAdmin;
+/// 权限等级：1 = 一级权限（最高），2 = 二级权限，3 = 三级权限（普通用户）
+@property (nonatomic, assign, readonly) NSInteger permissionLevel;
+/// 权限显示名：一级权限 / 二级权限 / 三级权限
+@property (nonatomic, copy, readonly) NSString *permissionTitle;
+/// 云公告发布、编辑、置顶权限：一级权限和二级权限可用
+@property (nonatomic, assign, readonly) BOOL canManageAnnouncements;
+/// 云公告删除权限：仅一级权限可用
+@property (nonatomic, assign, readonly) BOOL canDeleteAnnouncements;
 @property (nonatomic, copy, readonly, nullable) NSString *username;
 @property (nonatomic, copy, readonly, nullable) NSString *displayName;
-@property (nonatomic, copy, readonly, nullable) NSString *role;   // admin / user
-@property (nonatomic, copy, readonly, nullable) NSString *token;  // 仅管理员账号可用，内存中保存
+@property (nonatomic, copy, readonly, nullable) NSString *role;   // admin / level2 / level3
+@property (nonatomic, copy, readonly, nullable) NSString *token;  // 仅一级 / 二级账号可用，内存中保存
 @property (nonatomic, copy, readonly, nullable) NSString *sessionID;
 
 /// 读取并校验云端 users.json 中的用户名密码；校验通过后解密发布凭证并写入

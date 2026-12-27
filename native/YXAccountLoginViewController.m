@@ -197,7 +197,7 @@
     [headerStack addArrangedSubview:titleLabel];
 
     UILabel *subtitleLabel = [UILabel new];
-    subtitleLabel.text = @"管理员账号可管理云公告";
+    subtitleLabel.text = @"一级、二级权限账号可管理云公告";
     subtitleLabel.font = [UIFont systemFontOfSize:14 weight:UIFontWeightRegular];
     subtitleLabel.textColor = [UIColor secondaryLabelColor];
     subtitleLabel.textAlignment = NSTextAlignmentCenter;
@@ -295,7 +295,7 @@
 
     // 说明文案
     UILabel *footer = [UILabel new];
-    footer.text = @"仅管理员账号可管理云公告。\n同一账号仅限一台设备登录，在其他设备登录后，本机将自动退出并提示。\n账号密码不会以明文保存在本机，也不会以明文上传。";
+    footer.text = @"权限等级：一级权限最高（发布 / 编辑 / 置顶 / 删除云公告），二级权限可发布 / 编辑 / 置顶云公告，三级权限为普通用户（仅查看）。\n同一账号仅限一台设备登录，在其他设备登录后，本机将自动退出并提示。\n账号密码不会以明文保存在本机，也不会以明文上传。";
     footer.font = [UIFont systemFontOfSize:13 weight:UIFontWeightRegular];
     footer.textColor = [UIColor secondaryLabelColor];
     footer.numberOfLines = 0;
@@ -354,7 +354,7 @@
     [profileStack setCustomSpacing:12 afterView:profileStack.arrangedSubviews.lastObject];
 
     UILabel *roleLabel = [UILabel new];
-    roleLabel.text = manager.isAdmin ? @"管理员账号" : @"普通账号";
+    roleLabel.text = manager.permissionTitle;
     roleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightMedium];
     roleLabel.textColor = YXAccentColor();
     roleLabel.backgroundColor = [YXAccentColor() colorWithAlphaComponent:0.12];
@@ -368,7 +368,13 @@
     [profileStack addArrangedSubview:roleLabel];
 
     UILabel *hintLabel = [UILabel new];
-    hintLabel.text = manager.isAdmin ? @"可使用云公告新增、编辑、删除与置顶功能" : @"当前账号没有云公告管理权限";
+    if (manager.permissionLevel == 1) {
+        hintLabel.text = @"最高权限：可发布、编辑、置顶、删除云公告";
+    } else if (manager.permissionLevel == 2) {
+        hintLabel.text = @"可发布、编辑、置顶云公告，不可删除云公告";
+    } else {
+        hintLabel.text = @"普通用户权限：仅可查看云公告，不能管理云公告";
+    }
     hintLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightRegular];
     hintLabel.textColor = [UIColor secondaryLabelColor];
     hintLabel.textAlignment = NSTextAlignmentCenter;
@@ -393,7 +399,7 @@
     UIStackView *infoStack = [[UIStackView alloc] initWithArrangedSubviews:@[
         [self infoRowWithTitle:@"用户名" value:manager.username ?: @""],
         [self separatorLine],
-        [self infoRowWithTitle:@"账号权限" value:(manager.isAdmin ? @"管理员" : @"普通用户")],
+        [self infoRowWithTitle:@"账号权限" value:manager.permissionTitle],
         [self separatorLine],
         [self infoRowWithTitle:@"登录状态" value:@"当前设备在线"],
     ]];

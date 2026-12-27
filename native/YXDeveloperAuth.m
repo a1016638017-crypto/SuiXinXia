@@ -29,15 +29,15 @@ static BOOL gYXAdminGateActive = NO;
                       completion:(void (^)(BOOL success, NSString * _Nullable message))completion {
     if (!completion) return;
     YXUserAccountManager *manager = [YXUserAccountManager shared];
-    if (manager.isLoggedIn && manager.isAdmin) {
+    if (manager.canManageAnnouncements) {
         completion(YES, nil);
         return;
     }
-    if (manager.isLoggedIn && !manager.isAdmin) {
+    if (manager.isLoggedIn && !manager.canManageAnnouncements) {
         [self showSimpleAlertFrom:viewController
                             title:@"无权限"
-                          message:@"当前登录的账号不是管理员账号，无法管理云公告。"];
-        completion(NO, @"当前账号没有管理员权限");
+                          message:@"当前账号为三级权限（普通用户），无法管理云公告。"];
+        completion(NO, @"当前账号没有云公告管理权限");
         return;
     }
     if (!viewController) {
@@ -75,13 +75,13 @@ static BOOL gYXAdminGateActive = NO;
             login.onLoginSuccess = ^{
                 gYXAdminGateActive = NO;
                 YXUserAccountManager *mm = [YXUserAccountManager shared];
-                if (mm.isLoggedIn && mm.isAdmin) {
+                if (mm.canManageAnnouncements) {
                     completion(YES, nil);
                 } else {
                     [self showSimpleAlertFrom:weakVC
                                         title:@"无权限"
-                                      message:@"当前登录的账号不是管理员账号，无法管理云公告。"];
-                    completion(NO, @"当前账号没有管理员权限");
+                                      message:@"当前账号为三级权限（普通用户），无法管理云公告。"];
+                    completion(NO, @"当前账号没有云公告管理权限");
                 }
             };
             login.onCancel = ^{
