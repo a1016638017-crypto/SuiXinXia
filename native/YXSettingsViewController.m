@@ -21,7 +21,7 @@ static NSString *const kYXKeyThreads = @"defaultThreads";
 /// 版本号一律从 Info.plist 读取（CFBundleShortVersionString + CFBundleVersion），改版本只改 Info.plist 即可
 - (NSString *)versionDisplayText {
     NSDictionary *info = [[NSBundle mainBundle] infoDictionary];
-    NSString *shortVersion = [info[@"CFBundleShortVersionString"] isKindOfClass:[NSString class]] ? info[@"CFBundleShortVersionString"] : @"2.8.8";
+    NSString *shortVersion = [info[@"CFBundleShortVersionString"] isKindOfClass:[NSString class]] ? info[@"CFBundleShortVersionString"] : @"2.8.9";
     NSString *buildVersion = [info[@"CFBundleVersion"] isKindOfClass:[NSString class]] ? info[@"CFBundleVersion"] : @"";
     if (buildVersion.length > 0) return [NSString stringWithFormat:@"%@（构建 %@）· 全功能版", shortVersion, buildVersion];
     return [NSString stringWithFormat:@"%@ · 全功能版", shortVersion];
@@ -104,7 +104,7 @@ static NSString *const kYXKeyThreads = @"defaultThreads";
     NSDictionary *info = [[NSBundle mainBundle] infoDictionary];
     NSString *ver = [info[@"CFBundleShortVersionString"] isKindOfClass:[NSString class]] ? info[@"CFBundleShortVersionString"] : @"";
     NSString *build = [info[@"CFBundleVersion"] isKindOfClass:[NSString class]] ? info[@"CFBundleVersion"] : @"";
-    return [NSString stringWithFormat:@"随心下 v%@（构建 %@）· AGPL-3.0-or-later\n基于「云析 YunX」移植，仅供学习交流。", ver, build];
+    return [NSString stringWithFormat:@"随心下 v%@（构建 %@）· AGPL-3.0-or-later\n基于「云析 YunX」移植，仅供学习交流，下载内容请 24 小时内删除。", ver, build];
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {

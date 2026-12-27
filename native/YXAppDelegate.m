@@ -12,6 +12,7 @@
 #import "YXDownloadManager.h"
 #import "YXUI.h"
 #import "YXAdManager.h"
+#import "YXAgreementViewController.h"
 
 @implementation YXAppDelegate
 
@@ -61,8 +62,13 @@
     self.window.rootViewController = tab;
     [self.window makeKeyAndVisible];
 
-    // 开屏公益广告：随机公益广告封面 + 右上角「跳过」按钮，3 秒自动跳过（可在「设置 › 开屏公益广告」关闭）
-    YXAdShowSplashAd(tab);
+    // 首次启动先展示用户协议与免责声明（同意后记住，不再重复弹）；随后展示开屏公益广告
+    dispatch_async(dispatch_get_main_queue(), ^{
+        YXPresentFirstLaunchAgreementIfNeeded(tab, ^{
+            // 开屏公益广告：全国文明库海报（3 秒跳过）与宝贝回家公益寻亲（5 秒跳过）交替展示（可在「设置 › 开屏公益广告」关闭）
+            YXAdShowSplashAd(tab);
+        });
+    });
     return YES;
 }
 
