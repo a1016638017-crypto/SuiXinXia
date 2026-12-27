@@ -244,7 +244,9 @@ typedef NS_ENUM(NSInteger, YXSplashAdKind) {
 @end
 
 @implementation YXSplashAdViewController {
-    UIImageView *_imageView;         // 全国文明库海报（全屏）
+    UIImageView *_backdropImageView; // 海报虚化背景（aspect fill，仅作氛围底）
+    UIVisualEffectView *_backdropBlur;
+    UIImageView *_imageView;         // 全国文明库海报（完整显示，不裁切）
     UIScrollView *_baobeiScroll;     // 宝贝回家全屏页面
     UIStackView *_baobeiStack;
     UIView *_loadingView;
@@ -267,14 +269,36 @@ typedef NS_ENUM(NSInteger, YXSplashAdKind) {
     self.view.backgroundColor = [UIColor blackColor];
     _usingPoster = (self.kind == YXSplashAdKindPoster);
 
+    // 背景：同一张海报铺满 + 深色高斯模糊，用来填补比例不一致时的空白，海报主体本身不裁切
+    _backdropImageView = [[UIImageView alloc] init];
+    _backdropImageView.translatesAutoresizingMaskIntoConstraints = NO;
+    _backdropImageView.contentMode = UIViewContentModeScaleAspectFill;
+    _backdropImageView.clipsToBounds = YES;
+    _backdropImageView.backgroundColor = [UIColor blackColor];
+    _backdropImageView.hidden = !_usingPoster;
+    [self.view addSubview:_backdropImageView];
+
+    _backdropBlur = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleDark]];
+    _backdropBlur.translatesAutoresizingMaskIntoConstraints = NO;
+    _backdropBlur.hidden = !_usingPoster;
+    [self.view addSubview:_backdropBlur];
+
     _imageView = [[UIImageView alloc] init];
     _imageView.translatesAutoresizingMaskIntoConstraints = NO;
-    _imageView.contentMode = UIViewContentModeScaleAspectFill;   // 铺满整个屏幕，不留黑边
+    _imageView.contentMode = UIViewContentModeScaleAspectFit;   // 等比完整显示整张海报，绝不裁掉上下/左右内容
     _imageView.clipsToBounds = YES;
-    _imageView.backgroundColor = [UIColor blackColor];
+    _imageView.backgroundColor = [UIColor clearColor];
     _imageView.hidden = !_usingPoster;
     [self.view addSubview:_imageView];
     [NSLayoutConstraint activateConstraints:@[
+        [_backdropImageView.topAnchor constraintEqualToAnchor:self.view.topAnchor],
+        [_backdropImageView.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
+        [_backdropImageView.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
+        [_backdropImageView.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
+        [_backdropBlur.topAnchor constraintEqualToAnchor:self.view.topAnchor],
+        [_backdropBlur.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
+        [_backdropBlur.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
+        [_backdropBlur.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
         [_imageView.topAnchor constraintEqualToAnchor:self.view.topAnchor],
         [_imageView.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
         [_imageView.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
@@ -393,6 +417,8 @@ typedef NS_ENUM(NSInteger, YXSplashAdKind) {
 
 - (void)switchToPosterMode {
     _usingPoster = YES;
+    _backdropImageView.hidden = NO;
+    _backdropBlur.hidden = NO;
     _imageView.hidden = NO;
     _baobeiScroll.hidden = YES;
     _badge.text = @"  公益广告 · 非商业  ";
@@ -415,7 +441,9 @@ typedef NS_ENUM(NSInteger, YXSplashAdKind) {
             return;
         }
         strongSelf->_loadingView.hidden = YES;
-        strongSelf->_imageView.image = [UIImage imageWithData:data];
+        UIImage *posterImage = [UIImage imageWithData:data];
+        strongSelf->_backdropImageView.image = posterImage;
+        strongSelf->_imageView.image = posterImage;
         [strongSelf startCountdown];
     });
 }
@@ -690,6 +718,8 @@ typedef NS_ENUM(NSInteger, YXSplashAdKind) {
 
     _loadingView.hidden = YES;
     _baobeiScroll.hidden = NO;
+    _backdropImageView.hidden = YES;
+    _backdropBlur.hidden = YES;
     _imageView.hidden = YES;
     _badge.text = @"  公益寻亲 · 非商业  ";
 

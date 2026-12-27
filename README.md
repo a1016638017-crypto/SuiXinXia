@@ -1,8 +1,13 @@
-# 随心下 · 纯 Objective-C 全功能版 v2.9.3（Linux 交叉编译直出未签名 IPA）
+# 随心下 · 纯 Objective-C 全功能版 v2.9.4（Linux 交叉编译直出未签名 IPA）
 
 > 源码仓库：https://github.com/a1016638017-crypto/SuiXinXia （公开仓库，AGPL-3.0-or-later；完整源码同时随安装包附带「随心下-ObjC版源码.zip」）
 >
-> 版本号：`CFBundleShortVersionString = 2.9.3`，`CFBundleVersion = 32`（定义在 `native/Info.plist`；App 内「设置 › 版本」直接读取 Info.plist 显示，不再写死）。以后升版本只改 `Info.plist` 这两个字段即可。
+> 版本号：`CFBundleShortVersionString = 2.9.4`，`CFBundleVersion = 33`（定义在 `native/Info.plist`；App 内「设置 › 版本」直接读取 Info.plist 显示，不再写死）。以后升版本只改 `Info.plist` 这两个字段即可。
+
+## v2.9.4 更新（开屏文明网海报完整显示）
+
+- 全国文明网公益海报由「铺满屏幕裁切」改为「等比完整显示」：整张海报都能看到，不再裁掉上下或左右内容；比例不一致留下的区域用同一张海报的深色模糊背景补齐，不会出现突兀黑边。
+- 版本号 `2.9.4`（构建 `33`）。
 
 ## v2.9.3 更新（音乐页空状态界面优化）
 
