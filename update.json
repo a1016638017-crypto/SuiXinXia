@@ -1,13 +1,13 @@
 {
-  "latest_version": "2.10.7",
+  "latest_version": "2.10.8",
   "minimum_version": "0",
   "force": false,
   "enabled": true,
   "download_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/latest",
-  "ipa_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/download/v2.10.7/SuiXinXia-v2.10.7-unsigned.ipa",
-  "ipa_name": "SuiXinXia-v2.10.7-unsigned.ipa",
-  "ipa_size": 924333,
-  "ipa_sha256": "90450a46ef6d025b7fdee28b56e41b152db5d3d71da9abd918b72a233b09a6f4",
-  "release_notes": "新增云公告功能：支持发布多条云公告，可编辑标题、发布作者（支持多名）、时间与正文；解析页右上角铃铛或设置页可查看。",
+  "ipa_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/download/v2.10.8/SuiXinXia-v2.10.8-unsigned.ipa",
+  "ipa_name": "SuiXinXia-v2.10.8-unsigned.ipa",
+  "ipa_size": 924941,
+  "ipa_sha256": "79f013057129aba0ff5d84055d49c8e69c890f3378dca99eed61d8f332097059",
+  "release_notes": "修复云公告获取：改为按最新提交拉取，删除或修改公告后可立即看到最新内容，不再受 GitHub 原始地址缓存影响。",
   "published_at": "2026-12-27"
 }

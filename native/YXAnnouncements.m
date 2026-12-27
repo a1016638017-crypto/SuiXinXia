@@ -17,8 +17,26 @@
 
 static NSString *const kYXAnnouncementsURL =
     @"https://raw.githubusercontent.com/a1016638017-crypto/SuiXinXia/main/announcements.json";
+static NSString *const kYXAnnouncementsAtomURL =
+    @"https://github.com/a1016638017-crypto/SuiXinXia/commits/main.atom";
+static NSString *const kYXAnnouncementsRawBase =
+    @"https://raw.githubusercontent.com/a1016638017-crypto/SuiXinXia/";
 static NSString *const kYXAnnouncementsCacheFile = @"YXAnnouncementsCache.json";
 static NSString *const kYXAnnouncementsDefaultAuthor = @"随心下官方";
+
+// 从提交 Atom 订阅中读取 main 分支最新 commit SHA。
+// raw.githubusercontent.com/main 会被 CDN 缓存数分钟；改用 commit SHA 对应的
+// raw 地址（内容不可变）即可立即拿到最新公告，无需等待缓存刷新。
+static NSString *YXAnnLatestCommitSHA(NSData *data) {
+    if (![data isKindOfClass:[NSData class]] || data.length == 0) return nil;
+    NSString *text = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+    if (text.length == 0) return nil;
+    NSRegularExpression *regex = [NSRegularExpression regularExpressionWithPattern:@"Commit/([0-9a-f]{40})"
+                                                                           options:0 error:nil];
+    NSTextCheckingResult *match = [regex firstMatchInString:text options:0 range:NSMakeRange(0, text.length)];
+    if (!match || match.numberOfRanges < 2) return nil;
+    return [text substringWithRange:[match rangeAtIndex:1]];
+}
 
 static NSString *YXAnnTrimmed(id value) {
     if (![value isKindOfClass:[NSString class]]) return @"";
@@ -172,59 +190,96 @@ static NSString *YXAnnFormatPublishedAt(NSString *raw) {
 
 - (void)fetchAnnouncementsWithCompletion:(void (^)(NSArray<YXAnnouncement *> *, BOOL, NSString * _Nullable))completion {
     if (!completion) return;
-    NSString *ts = [NSString stringWithFormat:@"%.0f", [[NSDate date] timeIntervalSince1970] * 1000];
-    NSURL *url = [NSURL URLWithString:[kYXAnnouncementsURL stringByAppendingFormat:@"?t=%@", ts]];
-    if (!url) {
-        completion([self cachedAnnouncements], YES, @"公告地址无效");
-        return;
-    }
 
     NSURLSessionConfiguration *cfg = [NSURLSessionConfiguration ephemeralSessionConfiguration];
     cfg.timeoutIntervalForRequest = 10;
-    cfg.timeoutIntervalForResource = 15;
+    cfg.timeoutIntervalForResource = 20;
     cfg.requestCachePolicy = NSURLRequestReloadIgnoringLocalCacheData;
     NSURLSession *session = [NSURLSession sessionWithConfiguration:cfg];
-    NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:url];
-    req.cachePolicy = NSURLRequestReloadIgnoringLocalCacheData;
-    req.timeoutInterval = 10;
-    [req setValue:@"application/json" forHTTPHeaderField:@"Accept"];
-    [req setValue:@"SuiXinXia" forHTTPHeaderField:@"User-Agent"];
+
+    // 第一步：请求 commits/main.atom 获取最新 commit SHA。
+    NSURL *atomURL = [NSURL URLWithString:kYXAnnouncementsAtomURL];
+    NSMutableURLRequest *atomReq = [NSMutableURLRequest requestWithURL:atomURL];
+    atomReq.cachePolicy = NSURLRequestReloadIgnoringLocalCacheData;
+    atomReq.timeoutInterval = 8;
+    [atomReq setValue:@"application/atom+xml, application/xml" forHTTPHeaderField:@"Accept"];
+    [atomReq setValue:@"SuiXinXia" forHTTPHeaderField:@"User-Agent"];
 
     __weak typeof(self) weakSelf = self;
-    NSURLSessionDataTask *task = [session dataTaskWithRequest:req
-        completionHandler:^(NSData * _Nullable data, NSURLResponse * _Nullable response, NSError * _Nullable error) {
+    NSURLSessionDataTask *atomTask = [session dataTaskWithRequest:atomReq
+        completionHandler:^(NSData * _Nullable atomData, NSURLResponse * _Nullable atomResponse, NSError * _Nullable atomError) {
         YXAnnouncementsManager *strongSelf = weakSelf;
-        NSHTTPURLResponse *http = [response isKindOfClass:[NSHTTPURLResponse class]] ? (NSHTTPURLResponse *)response : nil;
-        NSArray<YXAnnouncement *> *parsed = nil;
-        NSString *failure = nil;
-        if (error) {
-            failure = @"暂时无法连接云公告服务，请检查网络后重试";
-        } else if (http && (http.statusCode < 200 || http.statusCode >= 300)) {
-            failure = [NSString stringWithFormat:@"云公告服务返回 HTTP %ld", (long)http.statusCode];
-        } else {
-            parsed = [strongSelf parseData:data];
-            if (!parsed) failure = @"云公告数据格式异常";
+        if (!strongSelf) {
+            [session finishTasksAndInvalidate];
+            return;
+        }
+        NSString *sha = nil;
+        NSHTTPURLResponse *atomHTTP = [atomResponse isKindOfClass:[NSHTTPURLResponse class]] ? (NSHTTPURLResponse *)atomResponse : nil;
+        if (!atomError && (!atomHTTP || (atomHTTP.statusCode >= 200 && atomHTTP.statusCode < 300))) {
+            sha = YXAnnLatestCommitSHA(atomData);
         }
 
-        NSArray<YXAnnouncement *> *cached = [strongSelf cachedAnnouncements];
-        if (parsed) {
-            NSString *cachePath = [strongSelf cachePath];
-            if (cachePath.length && data) [data writeToFile:cachePath atomically:YES];
+        // 第二步：用最新 commit SHA 拉取公告文件（不可变地址，不会被 main 的 CDN 旧缓存影响）；
+        // 获取 SHA 失败时再退回 main 地址。
+        NSString *ts = [NSString stringWithFormat:@"%.0f", [[NSDate date] timeIntervalSince1970] * 1000];
+        NSString *urlString = sha.length > 0
+            ? [NSString stringWithFormat:@"%@%@/announcements.json?t=%@", kYXAnnouncementsRawBase, sha, ts]
+            : [NSString stringWithFormat:@"%@?t=%@", kYXAnnouncementsURL, ts];
+        NSURL *url = [NSURL URLWithString:urlString];
+        if (!url) {
             dispatch_async(dispatch_get_main_queue(), ^{
-                completion(parsed, NO, nil);
+                completion([strongSelf cachedAnnouncements], YES, @"公告地址无效");
             });
-        } else {
-            dispatch_async(dispatch_get_main_queue(), ^{
-                if (cached.count > 0) {
-                    completion(cached, YES, failure);
-                } else {
-                    completion(@[], NO, failure ?: @"暂无公告");
-                }
-            });
+            [session finishTasksAndInvalidate];
+            return;
         }
-        [session finishTasksAndInvalidate];
+
+        NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:url];
+        req.cachePolicy = NSURLRequestReloadIgnoringLocalCacheData;
+        req.timeoutInterval = 10;
+        [req setValue:@"application/json" forHTTPHeaderField:@"Accept"];
+        [req setValue:@"SuiXinXia" forHTTPHeaderField:@"User-Agent"];
+
+        NSURLSessionDataTask *task = [session dataTaskWithRequest:req
+            completionHandler:^(NSData * _Nullable data, NSURLResponse * _Nullable response, NSError * _Nullable error) {
+            YXAnnouncementsManager *innerSelf = weakSelf;
+            if (!innerSelf) {
+                [session finishTasksAndInvalidate];
+                return;
+            }
+            NSHTTPURLResponse *http = [response isKindOfClass:[NSHTTPURLResponse class]] ? (NSHTTPURLResponse *)response : nil;
+            NSArray<YXAnnouncement *> *parsed = nil;
+            NSString *failure = nil;
+            if (error) {
+                failure = @"暂时无法连接云公告服务，请检查网络后重试";
+            } else if (http && (http.statusCode < 200 || http.statusCode >= 300)) {
+                failure = [NSString stringWithFormat:@"云公告服务返回 HTTP %ld", (long)http.statusCode];
+            } else {
+                parsed = [innerSelf parseData:data];
+                if (!parsed) failure = @"云公告数据格式异常";
+            }
+
+            NSArray<YXAnnouncement *> *cached = [innerSelf cachedAnnouncements];
+            if (parsed) {
+                NSString *cachePath = [innerSelf cachePath];
+                if (cachePath.length && data) [data writeToFile:cachePath atomically:YES];
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    completion(parsed, NO, nil);
+                });
+            } else {
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    if (cached.count > 0) {
+                        completion(cached, YES, failure);
+                    } else {
+                        completion(@[], NO, failure ?: @"暂无公告");
+                    }
+                });
+            }
+            [session finishTasksAndInvalidate];
+        }];
+        [task resume];
     }];
-    [task resume];
+    [atomTask resume];
 }
 
 @end
