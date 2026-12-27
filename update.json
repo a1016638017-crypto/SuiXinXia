@@ -1,13 +1,13 @@
 {
-  "latest_version": "2.16.0",
-  "minimum_version": "2.16.0",
-  "force": true,
+  "latest_version": "2.17.0",
+  "minimum_version": "0",
+  "force": false,
   "enabled": true,
   "download_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/latest",
-  "ipa_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/download/v2.16.0/SuiXinXia-v2.16.0-unsigned.ipa",
-  "ipa_name": "SuiXinXia-v2.16.0-unsigned.ipa",
-  "ipa_size": 1028091,
-  "ipa_sha256": "3df0cce412142d90627d5066bf15e06d05651563977414a27831a28348460c05",
-  "release_notes": "新增设置页「个人信息」与管理员账号登录（001 / 002）；云公告新增、编辑、删除、置顶统一改为管理员账号权限校验；同一账号仅限一台设备登录，其他设备登录后旧设备自动下线并提示；移除旧版开发者密钥文件验证；隐私政策同步更新。本版本为强制更新。",
+  "ipa_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/download/v2.17.0/SuiXinXia-v2.17.0-unsigned.ipa",
+  "ipa_name": "SuiXinXia-v2.17.0-unsigned.ipa",
+  "ipa_size": 1030410,
+  "ipa_sha256": "2fb0a87fcca814358b1aadbd15185f6454d9847097ca1ea37c05d53c2290d929",
+  "release_notes": "账号权限分为三级：001 为一级权限（最高），002 为二级权限，三级为普通用户只读；一级、二级权限可发布、编辑、置顶云公告，仅一级权限可删除云公告；登录页与个人信息页显示当前权限等级。本版本为普通可选更新。",
   "published_at": "2026-12-27"
 }
