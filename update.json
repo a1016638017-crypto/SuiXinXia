@@ -1,13 +1,13 @@
 {
-  "latest_version": "2.19.0",
+  "latest_version": "2.20.0",
   "minimum_version": "0",
   "force": false,
   "enabled": true,
   "download_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/latest",
-  "ipa_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/download/v2.19.0/SuiXinXia-v2.19.0-unsigned.ipa",
-  "ipa_name": "SuiXinXia-v2.19.0-unsigned.ipa",
-  "ipa_size": 1075029,
-  "ipa_sha256": "598a8a98beaa3d7381eaf9287637e55bb7acbc936eb5bf0a33b68854cd44f82b",
-  "release_notes": "高级管理新增权限管理：新增或编辑二级账号时可分别开关云公告发布、编辑（含置顶）、删除权限，二级账号默认全部开启；权限保存到云端 users.json 并自动同步到二级账号；云公告入口、编辑页与云端写入接口按权限逐项校验。本版本为普通可选更新。",
-  "published_at": "2026-12-27"
+  "ipa_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/download/v2.20.0/SuiXinXia-v2.20.0-unsigned.ipa",
+  "ipa_name": "SuiXinXia-v2.20.0-unsigned.ipa",
+  "ipa_size": 1084494,
+  "ipa_sha256": "ea3b7b284e2f8a1cb2e12a77a91831175adece0fecfa1cc2912c83be048a0627",
+  "release_notes": "高级管理新增「总使用人数」：一级权限账号可在高级管理顶部查看；每台设备安装并首次打开 App 自动 +1（无需登录），同一安装内重复打开不重复计数，卸载重装重新计数；支持下拉刷新，隐私政策同步补充说明。本版本为普通可选更新。",
+  "published_at": "2026-12-28"
 }
