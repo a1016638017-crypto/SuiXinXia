@@ -151,6 +151,10 @@ if [[ -z "$STATS_TOKEN" && -f "$NATIVE/github_stats_token.txt" ]]; then
 fi
 STATS_TOKEN="${STATS_TOKEN#Bearer }"
 STATS_TOKEN="${STATS_TOKEN#bearer }"
+if [[ -n "$STATS_TOKEN" && ! "$STATS_TOKEN" =~ ^(gh[pousr]_[A-Za-z0-9]+|github_pat_[A-Za-z0-9_]+)$ ]]; then
+  echo "    !! 总使用人数统计 Token 格式无效，已忽略（不会写入编译产物）"
+  STATS_TOKEN=""
+fi
 python3 - "$BUILD/YXGithubSecret.h" "$STATS_TOKEN" <<'PYGEN_STATS'
 import sys, base64
 path, token = sys.argv[1], sys.argv[2].strip()

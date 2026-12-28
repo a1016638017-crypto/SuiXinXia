@@ -1,8 +1,15 @@
-# 随心下 · 纯 Objective-C 全功能版 v2.20.0（Linux 交叉编译直出未签名 IPA）
+# 随心下 · 纯 Objective-C 全功能版 v2.20.1（Linux 交叉编译直出未签名 IPA）
 
 > 源码仓库：https://github.com/a1016638017-crypto/SuiXinXia （公开仓库，AGPL-3.0-or-later；完整源码同时随安装包附带「随心下-ObjC版源码.zip」）
 >
-> 版本号：`CFBundleShortVersionString = 2.20.0`，`CFBundleVersion = 58`（定义在 `native/Info.plist`；App 内「设置 › 版本」直接读取 Info.plist 显示，不再写死）。以后升版本只改 `Info.plist` 这两个字段即可。
+> 版本号：`CFBundleShortVersionString = 2.20.1`，`CFBundleVersion = 59`（定义在 `native/Info.plist`；App 内「设置 › 版本」直接读取 Info.plist 显示，不再写死）。以后升版本只改 `Info.plist` 这两个字段即可。
+
+## v2.20.1 更新（修复总使用人数未上报）
+
+- 修复 v2.20.0 构建时写入凭证读取失败（误把 `gh auth token` 报错文本当成 Token 注入编译产物），导致首次打开上报返回 401、云端 `usage_stats.json` 始终为 0 的问题。
+- 构建脚本新增 Token 格式校验：只接受 `ghp_ / gho_ / ghu_ / ghs_ / ghr_ / github_pat_` 格式，无效凭证直接忽略并提示。
+- 已经安装过 v2.20.0 的设备升级到 v2.20.1 后，首次打开会自动补上报一次并正常显示总使用人数。
+- 版本号 `2.20.1`（构建 `59`）；本版本为普通可选更新（`update.json` 默认 `force=false`、`minimum_version="0"`）。
 
 ## v2.20.0 更新（高级管理新增「总使用人数」统计）
 
