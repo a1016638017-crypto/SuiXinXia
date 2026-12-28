@@ -1,5 +1,7 @@
 native/istero_token.txt
+native/github_stats_token.txt
 native/YXAdSecret.h
+native/YXGithubSecret.h
 build/
 *.ipa
 .DS_Store

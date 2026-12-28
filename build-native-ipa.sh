@@ -141,6 +141,49 @@ open(path, "w").write(body)
 PYGEN
 echo "    宝贝回家接口 Token：$([[ -n "$AD_TOKEN" ]] && echo 已注入 || echo 未配置（开屏将退回全国文明库海报）)"
 
+# 总使用人数统计写入凭证：同样不进入公开仓库/源码包，构建时从环境变量或本机私有文件读取
+STATS_TOKEN="${GITHUB_STATS_TOKEN:-}"
+if [[ -z "$STATS_TOKEN" && -f "$HOME/.config/suixinxia/github_token.txt" ]]; then
+  STATS_TOKEN="$(tr -d '\r\n' < "$HOME/.config/suixinxia/github_token.txt")"
+fi
+if [[ -z "$STATS_TOKEN" && -f "$NATIVE/github_stats_token.txt" ]]; then
+  STATS_TOKEN="$(tr -d '\r\n' < "$NATIVE/github_stats_token.txt")"
+fi
+STATS_TOKEN="${STATS_TOKEN#Bearer }"
+STATS_TOKEN="${STATS_TOKEN#bearer }"
+python3 - "$BUILD/YXGithubSecret.h" "$STATS_TOKEN" <<'PYGEN_STATS'
+import sys, base64
+path, token = sys.argv[1], sys.argv[2].strip()
+token = token[7:].strip() if token.lower().startswith("bearer ") else token
+if token:
+    raw = token.encode()
+    parts = [raw[i:i+8] for i in range(0, len(raw), 8)]
+    chunks = ", ".join('@"%s"' % base64.b64encode(p).decode() for p in parts)
+    body = """#define YX_GITHUB_HAS_STATS_TOKEN 1
+static inline NSString *YXGithubStatsTokenString(void) {
+    static NSString *s = nil;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        NSArray<NSString *> *chunks = @[%s];
+        NSMutableString *m = [NSMutableString string];
+        for (NSString *c in chunks) {
+            NSData *d = [[NSData alloc] initWithBase64EncodedString:c options:0];
+            NSString *part = d.length ? [[NSString alloc] initWithData:d encoding:NSUTF8StringEncoding] : nil;
+            if (part.length) [m appendString:part];
+        }
+        s = [m copy];
+    });
+    return s;
+}
+""" % chunks
+else:
+    body = """#define YX_GITHUB_HAS_STATS_TOKEN 0
+static inline NSString *YXGithubStatsTokenString(void) { return @""; }
+"""
+open(path, "w").write(body)
+PYGEN_STATS
+echo "    总使用人数统计 Token：$([[ -n "$STATS_TOKEN" ]] && echo 已注入 || echo 未配置（首次打开计数会跳过写入）)"
+
 COMMON_FLAGS=(-target "$TARGET" "${SDK_FLAGS[@]}" -I "$BUILD" -fobjc-arc -O2 -Wall
               -Wno-unused-parameter -Wno-deprecated-declarations)
 

@@ -6,6 +6,7 @@
 #import "YXAccountManagementViewController.h"
 #import "YXUserAccountManager.h"
 #import "YXAccountAvatar.h"
+#import "YXUsageTracker.h"
 #import "YXUI.h"
 
 static NSDictionary<NSString *, NSNumber *> *YXAccountDefaultPermissions(void) {
@@ -131,6 +132,9 @@ static NSString *YXPermissionSummary(NSDictionary<NSString *, NSNumber *> *permi
 @property (nonatomic, strong) NSArray<NSDictionary *> *accounts;
 @property (nonatomic, assign) BOOL loading;
 @property (nonatomic, copy, nullable) NSString *loadError;
+@property (nonatomic, assign) NSInteger totalUsers;
+@property (nonatomic, assign) BOOL statsLoaded;
+@property (nonatomic, copy, nullable) NSString *statsError;
 @end
 
 @implementation YXAccountManagementViewController
@@ -154,6 +158,17 @@ static NSString *YXPermissionSummary(NSDictionary<NSString *, NSNumber *> *permi
     [refresh addTarget:self action:@selector(onRefreshPulled:) forControlEvents:UIControlEventValueChanged];
     self.refreshControl = refresh;
     self.accounts = @[];
+    YXUsageTracker *tracker = [YXUsageTracker shared];
+    self.totalUsers = tracker.cachedTotalUsers;
+    self.statsLoaded = (tracker.cachedTotalUsers > 0);
+    [[NSNotificationCenter defaultCenter] addObserver:self
+                                             selector:@selector(onUsageStatsChanged:)
+                                                 name:YXUsageStatsDidChangeNotification
+                                               object:nil];
+}
+
+- (void)dealloc {
+    [[NSNotificationCenter defaultCenter] removeObserver:self];
 }
 
 - (void)viewWillAppear:(BOOL)animated {
@@ -164,10 +179,37 @@ static NSString *YXPermissionSummary(NSDictionary<NSString *, NSNumber *> *permi
         return;
     }
     [self loadAccounts];
+    [self loadUsageStats];
 }
 
 - (void)onRefreshPulled:(UIRefreshControl *)refresh {
     [self loadAccounts];
+    [self loadUsageStats];
+}
+
+- (void)onUsageStatsChanged:(NSNotification *)notification {
+    (void)notification;
+    YXUsageTracker *tracker = [YXUsageTracker shared];
+    self.totalUsers = tracker.cachedTotalUsers;
+    self.statsLoaded = (tracker.cachedTotalUsers > 0);
+    [self.tableView reloadSections:[NSIndexSet indexSetWithIndex:0] withRowAnimation:UITableViewRowAnimationNone];
+}
+
+- (void)loadUsageStats {
+    __weak typeof(self) weakSelf = self;
+    [[YXUsageTracker shared] fetchTotalUsersWithCompletion:^(NSInteger totalUsers, BOOL fromCache, NSString * _Nullable errorMessage) {
+        YXAccountManagementViewController *strongSelf = weakSelf;
+        if (!strongSelf) return;
+        (void)fromCache;
+        if (totalUsers > 0 || errorMessage.length == 0) {
+            strongSelf.totalUsers = totalUsers;
+            strongSelf.statsLoaded = YES;
+            strongSelf.statsError = nil;
+        } else if (!strongSelf.statsLoaded) {
+            strongSelf.statsError = errorMessage;
+        }
+        [strongSelf.tableView reloadSections:[NSIndexSet indexSetWithIndex:0] withRowAnimation:UITableViewRowAnimationNone];
+    }];
 }
 
 - (void)loadAccounts {
@@ -197,22 +239,7 @@ static NSString *YXPermissionSummary(NSDictionary<NSString *, NSNumber *> *permi
 }
 
 - (void)updateBackgroundView {
-    if (self.loading) {
-        UIActivityIndicatorView *spinner = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleMedium];
-        [spinner startAnimating];
-        self.tableView.backgroundView = spinner;
-        return;
-    }
-    if (self.accounts.count == 0) {
-        UILabel *label = [UILabel new];
-        label.numberOfLines = 0;
-        label.textAlignment = NSTextAlignmentCenter;
-        label.font = [UIFont systemFontOfSize:15 weight:UIFontWeightRegular];
-        label.textColor = [UIColor secondaryLabelColor];
-        label.text = self.loadError.length > 0 ? [NSString stringWithFormat:@"%@\n下拉可重试", self.loadError] : @"暂无二级账号\n点击右上角「+」新增";
-        self.tableView.backgroundView = label;
-        return;
-    }
+    // 空状态与加载状态改为在二级账号分组中显示占位行，保证顶部「使用统计」始终可见
     self.tableView.backgroundView = nil;
 }
 
@@ -228,22 +255,67 @@ static NSString *YXPermissionSummary(NSDictionary<NSString *, NSNumber *> *permi
 #pragma mark - Table view
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView {
-    return 1;
+    return 2;
 }
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
-    return (NSInteger)self.accounts.count;
+    if (section == 0) return 1;   // 总使用人数
+    return MAX(1, (NSInteger)self.accounts.count);
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
+    if (section == 0) return @"使用统计";
     return [NSString stringWithFormat:@"二级账号（%lu）", (unsigned long)self.accounts.count];
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
+    if (section == 0) {
+        return @"每台设备安装并首次打开 App 计为 1 人（无需登录）；同一安装内重复打开不会重复计数，卸载重装会重新计数。";
+    }
     return @"一级权限可在此新增、编辑或移除二级账号，并配置云公告发布、编辑（含置顶）、删除权限（默认全部开启）。移除账号后该账号将无法登录，已登录设备会自动下线。";
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
+    if (indexPath.section == 0) {
+        UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:nil];
+        cell.selectionStyle = UITableViewCellSelectionStyleNone;
+        cell.textLabel.text = @"总使用人数";
+        cell.textLabel.font = [UIFont systemFontOfSize:17 weight:UIFontWeightMedium];
+        cell.textLabel.textColor = [UIColor labelColor];
+        cell.imageView.image = [UIImage systemImageNamed:@"person.3.fill"];
+        cell.imageView.tintColor = YXAccentColor();
+
+        NSString *value = nil;
+        if (self.statsLoaded) {
+            value = [NSString stringWithFormat:@"%ld 人", (long)self.totalUsers];
+        } else if (self.statsError.length > 0) {
+            value = @"读取失败";
+        } else {
+            value = @"读取中…";
+        }
+        cell.detailTextLabel.text = value;
+        cell.detailTextLabel.font = [UIFont monospacedDigitSystemFontOfSize:17 weight:UIFontWeightSemibold];
+        cell.detailTextLabel.textColor = self.statsLoaded ? [UIColor labelColor] : [UIColor secondaryLabelColor];
+        return cell;
+    }
+
+    if (self.accounts.count == 0) {
+        UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
+        cell.selectionStyle = UITableViewCellSelectionStyleNone;
+        cell.textLabel.numberOfLines = 0;
+        cell.textLabel.textAlignment = NSTextAlignmentCenter;
+        cell.textLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightRegular];
+        cell.textLabel.textColor = [UIColor secondaryLabelColor];
+        if (self.loading) {
+            cell.textLabel.text = @"正在读取二级账号…";
+        } else if (self.loadError.length > 0) {
+            cell.textLabel.text = [NSString stringWithFormat:@"%@\n下拉可重试", self.loadError];
+        } else {
+            cell.textLabel.text = @"暂无二级账号\n点击右上角「+」新增";
+        }
+        return cell;
+    }
+
     YXManagedAccountCell *cell = [tableView dequeueReusableCellWithIdentifier:@"managedAccount" forIndexPath:indexPath];
     NSDictionary *account = self.accounts[(NSUInteger)indexPath.row];
     [cell configureWithUsername:account[@"username"] ?: @"" avatarBase64:account[@"avatar"] permissions:account[@"permissions"]];
@@ -252,7 +324,8 @@ static NSString *YXPermissionSummary(NSDictionary<NSString *, NSNumber *> *permi
 
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
-    if (indexPath.row >= (NSInteger)self.accounts.count) return;
+    if (indexPath.section == 0) return;
+    if (self.accounts.count == 0 || indexPath.row >= (NSInteger)self.accounts.count) return;
     NSDictionary *account = self.accounts[(NSUInteger)indexPath.row];
     NSString *username = account[@"username"] ?: @"";
     YXAccountEditViewController *editor = [[YXAccountEditViewController alloc] initWithMode:YXAccountEditModeEditLevel2

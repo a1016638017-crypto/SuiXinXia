@@ -15,6 +15,7 @@
 #import "YXAgreementViewController.h"
 #import "YXUpdateChecker.h"
 #import "YXUserAccountManager.h"
+#import "YXUsageTracker.h"
 
 @implementation YXAppDelegate
 
@@ -108,6 +109,9 @@
 
     // 启动账号会话管理：恢复本地登录状态，并在前台轮询云端会话（同一账号在其他设备登录时自动下线并提示）
     (void)[YXUserAccountManager shared];
+
+    // 安装首次打开统计：每次安装首次打开 App 向云端 usage_stats.json +1（无需登录；失败静默跳过，下次启动重试）
+    [[YXUsageTracker shared] recordLaunchIfNeeded];
 
     // 大退重进时若仍处于强制更新锁定（旧版本未更新）：立即切到「下载」页并保持底部标签栏锁定
     [[YXUpdateChecker shared] enforcePersistedForceUpdateLockIfNeeded];

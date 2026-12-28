@@ -1,8 +1,17 @@
-# 随心下 · 纯 Objective-C 全功能版 v2.19.0（Linux 交叉编译直出未签名 IPA）
+# 随心下 · 纯 Objective-C 全功能版 v2.20.0（Linux 交叉编译直出未签名 IPA）
 
 > 源码仓库：https://github.com/a1016638017-crypto/SuiXinXia （公开仓库，AGPL-3.0-or-later；完整源码同时随安装包附带「随心下-ObjC版源码.zip」）
 >
-> 版本号：`CFBundleShortVersionString = 2.19.0`，`CFBundleVersion = 57`（定义在 `native/Info.plist`；App 内「设置 › 版本」直接读取 Info.plist 显示，不再写死）。以后升版本只改 `Info.plist` 这两个字段即可。
+> 版本号：`CFBundleShortVersionString = 2.20.0`，`CFBundleVersion = 58`（定义在 `native/Info.plist`；App 内「设置 › 版本」直接读取 Info.plist 显示，不再写死）。以后升版本只改 `Info.plist` 这两个字段即可。
+
+## v2.20.0 更新（高级管理新增「总使用人数」统计）
+
+- 一级权限账号的「设置 › 高级管理」页面顶部新增「使用统计」分组，显示云端 `usage_stats.json` 的**总使用人数**，支持下拉刷新。
+- 统计口径：**每台设备安装并首次打开 App 计为 1 人**（无需登录）；本次安装内重复打开不会重复计数，卸载重装会重新计数。
+- 首次打开时 App 生成随机安装标识（UUID，不含账号、设备型号、位置等个人信息），通过 GitHub Contents API 原子更新 `usage_stats.json`（含 `total_users`、`install_ids`、`updated_at`）；多设备同时首次打开冲突时自动重试合并，避免漏计或重复计。
+- 写入凭证通过构建时注入（环境变量 `GITHUB_STATS_TOKEN` 或本机 `~/.config/suixinxia/github_token.txt`，生成 `build/YXGithubSecret.h`），**不进入公开仓库和源码包**；未注入 Token 或网络失败时静默跳过，不影响 App 使用，下次启动自动重试。
+- 隐私政策同步补充随机安装标识与 `usage_stats.json` 说明。
+- 版本号 `2.20.0`（构建 `58`）；本版本为普通可选更新（`update.json` 默认 `force=false`、`minimum_version="0"`）。
 
 ## v2.19.0 更新（高级管理新增细粒度权限管理：发布 / 编辑 / 删除云公告）
 
