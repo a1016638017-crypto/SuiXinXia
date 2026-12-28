@@ -1,13 +1,13 @@
 {
-  "latest_version": "2.20.0",
+  "latest_version": "2.20.1",
   "minimum_version": "0",
   "force": false,
   "enabled": true,
   "download_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/latest",
-  "ipa_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/download/v2.20.0/SuiXinXia-v2.20.0-unsigned.ipa",
-  "ipa_name": "SuiXinXia-v2.20.0-unsigned.ipa",
-  "ipa_size": 1084494,
-  "ipa_sha256": "ea3b7b284e2f8a1cb2e12a77a91831175adece0fecfa1cc2912c83be048a0627",
-  "release_notes": "高级管理新增「总使用人数」：一级权限账号可在高级管理顶部查看；每台设备安装并首次打开 App 自动 +1（无需登录），同一安装内重复打开不重复计数，卸载重装重新计数；支持下拉刷新，隐私政策同步补充说明。本版本为普通可选更新。",
+  "ipa_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/download/v2.20.1/SuiXinXia-v2.20.1-unsigned.ipa",
+  "ipa_name": "SuiXinXia-v2.20.1-unsigned.ipa",
+  "ipa_size": 1084461,
+  "ipa_sha256": "43e128837e9e526c6aded35dbcb88f800e8bf29be4a3ff64f9715ffebc9e198e",
+  "release_notes": "修复 v2.20.0 总使用人数统计 Token 注入错误导致总使用人数始终为 0 的问题；升级后首次打开会自动补上报一次。本版本为普通可选更新。",
   "published_at": "2026-12-28"
 }
