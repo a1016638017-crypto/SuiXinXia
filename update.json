@@ -1,13 +1,13 @@
 {
-  "latest_version": "2.20.1",
+  "latest_version": "2.21.0",
   "minimum_version": "0",
   "force": false,
   "enabled": true,
   "download_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/latest",
-  "ipa_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/download/v2.20.1/SuiXinXia-v2.20.1-unsigned.ipa",
-  "ipa_name": "SuiXinXia-v2.20.1-unsigned.ipa",
-  "ipa_size": 1084461,
-  "ipa_sha256": "43e128837e9e526c6aded35dbcb88f800e8bf29be4a3ff64f9715ffebc9e198e",
-  "release_notes": "修复 v2.20.0 总使用人数统计 Token 注入错误导致总使用人数始终为 0 的问题；升级后首次打开会自动补上报一次。本版本为普通可选更新。",
+  "ipa_url": "https://github.com/a1016638017-crypto/SuiXinXia/releases/download/v2.21.0/SuiXinXia-v2.21.0-unsigned.ipa",
+  "ipa_name": "SuiXinXia-v2.21.0-unsigned.ipa",
+  "ipa_size": 1101225,
+  "ipa_sha256": "7521ad428c9ccb004dfab37793702fbf76125e1fe523144ab28d7c9866223aeb",
+  "release_notes": "个人信息页新增「切换账号」：支持添加另一个账号并在最多 2 个已保存账号之间切换；切换前弹窗确认并校验云端登录状态，已在其他设备登录或凭证失效需重新输入密码；非当前账号可左滑移除，退出登录清除本机全部账号凭证。本版本为普通可选更新。",
   "published_at": "2026-12-28"
 }
