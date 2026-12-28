@@ -8,6 +8,7 @@
 #import "YXUI.h"
 #import "YXAccountManagementViewController.h"
 #import "YXAccountAvatar.h"
+#import "YXAccountSwitcherViewController.h"
 
 @interface YXAccountLoginViewController () <UITextFieldDelegate>
 @property (nonatomic, strong) UIScrollView *scrollView;
@@ -93,11 +94,11 @@
     self.errorLabel = nil;
 
     YXUserAccountManager *manager = [YXUserAccountManager shared];
-    if (manager.isLoggedIn) {
+    if (manager.isLoggedIn && !self.forcesLoginForm) {
         self.title = @"个人信息";
         [self buildLoggedInUIWithManager:manager];
     } else {
-        self.title = @"账号登录";
+        self.title = self.loginPageTitle.length > 0 ? self.loginPageTitle : @"账号登录";
         [self buildLoginUI];
     }
 }
@@ -460,6 +461,19 @@
     [editButton.heightAnchor constraintEqualToConstant:50].active = YES;
     [self.contentStack addArrangedSubview:editButton];
 
+    // 切换账号（在已保存的账号之间切换，最多保存 2 个账号）
+    UIButton *switchButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    switchButton.translatesAutoresizingMaskIntoConstraints = NO;
+    [switchButton setTitle:@"切换账号" forState:UIControlStateNormal];
+    [switchButton setTitleColor:YXAccentColor() forState:UIControlStateNormal];
+    switchButton.titleLabel.font = [UIFont systemFontOfSize:17 weight:UIFontWeightMedium];
+    switchButton.backgroundColor = [UIColor secondarySystemGroupedBackgroundColor];
+    switchButton.layer.cornerRadius = 14;
+    switchButton.layer.cornerCurve = kCACornerCurveContinuous;
+    [switchButton addTarget:self action:@selector(onSwitchAccountTapped) forControlEvents:UIControlEventTouchUpInside];
+    [switchButton.heightAnchor constraintEqualToConstant:50].active = YES;
+    [self.contentStack addArrangedSubview:switchButton];
+
     // 退出登录按钮
     UIButton *logoutButton = [UIButton buttonWithType:UIButtonTypeSystem];
     logoutButton.translatesAutoresizingMaskIntoConstraints = NO;
@@ -474,7 +488,7 @@
     [self.contentStack addArrangedSubview:logoutButton];
 
     UILabel *footer = [UILabel new];
-    footer.text = @"同一账号在其他设备登录后，本机将自动下线并弹出提示。\n退出登录会清除本机钥匙串中的账号凭证。";
+    footer.text = @"同一账号仅限一台设备在线，在其他设备登录后，本机将自动下线并弹出提示。\n「切换账号」最多在本机保存 2 个账号，切换前会向云端校验登录状态。\n退出登录会清除本机保存的全部账号凭证。";
     footer.font = [UIFont systemFontOfSize:13 weight:UIFontWeightRegular];
     footer.textColor = [UIColor secondaryLabelColor];
     footer.numberOfLines = 0;
@@ -537,6 +551,15 @@
         if (!strongSelf) return;
         strongSelf.loading = NO;
         if (success) {
+            if (strongSelf.popsOnLoginSuccess) {
+                void (^done)(void) = strongSelf.onLoginSuccess;
+                strongSelf.onLoginSuccess = nil;
+                if (strongSelf.navigationController.viewControllers.firstObject != strongSelf) {
+                    [strongSelf.navigationController popViewControllerAnimated:YES];
+                }
+                if (done) done();
+                return;
+            }
             if (strongSelf.dismissOnLoginSuccess) {
                 void (^done)(void) = strongSelf.onLoginSuccess;
                 strongSelf.onLoginSuccess = nil;
@@ -576,6 +599,13 @@
                                                                          initialAvatarBase64:manager.avatarBase64
                                                                        initialPermissions:nil];
     [self.navigationController pushViewController:editor animated:YES];
+}
+
+- (void)onSwitchAccountTapped {
+    YXUserAccountManager *manager = [YXUserAccountManager shared];
+    if (!manager.isLoggedIn) return;
+    YXAccountSwitcherViewController *switcher = [[YXAccountSwitcherViewController alloc] init];
+    [self.navigationController pushViewController:switcher animated:YES];
 }
 
 - (void)onLogoutTapped {

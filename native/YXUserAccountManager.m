@@ -25,7 +25,9 @@ static NSString *const kYXAccUsersContentsURL =
     @"https://api.github.com/repos/a1016638017-crypto/SuiXinXia/contents/users.json";
 static NSString *const kYXAccKeychainService = @"com.suixinxia.app.account";
 static NSString *const kYXAccKeychainSessionAccount = @"current_session";
+static NSString *const kYXAccKeychainSavedAccounts = @"saved_accounts";
 static NSString *const kYXAccKeychainDeviceAccount = @"device_id";
+static const NSUInteger kYXAccMaxSavedAccounts = 2;
 static const NSTimeInterval kYXAccPollInterval = 8.0;
 
 static NSString *YXAccTrim(id value) {
@@ -120,6 +122,7 @@ static NSDictionary<NSString *, NSNumber *> *YXAccNormalizePermissions(id raw, N
 @property (nonatomic, assign) BOOL syncingProfile;
 @property (nonatomic, assign) NSTimeInterval lastProfileSyncTime;
 @property (nonatomic, assign) BOOL loginInProgress;
+@property (nonatomic, strong) NSMutableArray<NSDictionary *> *savedAccountSessions;
 @property (nonatomic, assign) BOOL kickedAlertShowing;
 @property (nonatomic, copy, nullable) NSString *pendingKickUsername;
 @end
@@ -146,6 +149,8 @@ static NSDictionary<NSString *, NSNumber *> *YXAccNormalizePermissions(id raw, N
         _deviceID = [self loadOrCreateDeviceID];
         _permissionLevel = 3;
         _announcementPermissions = YXAccNormalizePermissions(nil, 3);
+        _savedAccountSessions = [NSMutableArray array];
+        [self loadSavedAccounts];
         [self loadLocalSession];
         if (self.isLoggedIn && self.needsPermissionRefresh) {
             // 旧版本本地会话没有权限等级字段：用已保存的账号凭证向云端 users.json 刷新一次权限等级
@@ -341,11 +346,49 @@ static NSDictionary<NSString *, NSNumber *> *YXAccNormalizePermissions(id raw, N
     self.announcementPermissions = YXAccNormalizePermissions(savedPermissions, self.permissionLevel);
     self.token = token;
     self.sessionID = sessionID;
+    [self upsertCurrentIntoSavedAccounts];
 }
 
-- (void)saveLocalSession {
-    if (!self.isLoggedIn) return;
-    NSDictionary *dict = @{
+- (void)loadSavedAccounts {
+    NSData *data = [self keychainDataForAccount:kYXAccKeychainSavedAccounts];
+    if (data.length == 0) return;
+    id obj = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+    if (![obj isKindOfClass:[NSArray class]]) {
+        [self deleteKeychainForAccount:kYXAccKeychainSavedAccounts];
+        return;
+    }
+    NSMutableArray<NSDictionary *> *valid = [NSMutableArray array];
+    for (id item in (NSArray *)obj) {
+        if (![item isKindOfClass:[NSDictionary class]]) continue;
+        NSDictionary *dict = (NSDictionary *)item;
+        NSString *username = YXAccTrim(dict[@"username"]);
+        NSString *sessionID = YXAccTrim(dict[@"session_id"]);
+        NSString *token = YXAccTrim(dict[@"token"]);
+        if (username.length == 0 || sessionID.length == 0 || token.length == 0) continue;
+        // 去重，保留较新的记录
+        for (NSInteger i = (NSInteger)valid.count - 1; i >= 0; i--) {
+            if ([YXAccTrim(valid[(NSUInteger)i][@"username"]) isEqualToString:username]) {
+                [valid removeObjectAtIndex:(NSUInteger)i];
+            }
+        }
+        [valid addObject:dict];
+    }
+    while (valid.count > kYXAccMaxSavedAccounts) [valid removeObjectAtIndex:0];
+    self.savedAccountSessions = valid;
+    [self saveSavedAccounts];
+}
+
+- (void)saveSavedAccounts {
+    if (self.savedAccountSessions.count == 0) {
+        [self deleteKeychainForAccount:kYXAccKeychainSavedAccounts];
+        return;
+    }
+    NSData *data = [NSJSONSerialization dataWithJSONObject:self.savedAccountSessions options:0 error:nil];
+    if (data.length > 0) [self setKeychainData:data forAccount:kYXAccKeychainSavedAccounts];
+}
+
+- (NSDictionary *)currentSessionDictionary {
+    return @{
         @"username": self.username ?: @"",
         @"display_name": self.displayName ?: self.username ?: @"",
         @"role": self.role ?: @"level3",
@@ -357,8 +400,58 @@ static NSDictionary<NSString *, NSNumber *> *YXAccNormalizePermissions(id raw, N
         @"device_id": self.deviceID ?: @"",
         @"saved_at": YXAccISODateString(),
     };
+}
+
+- (void)upsertCurrentIntoSavedAccounts {
+    if (!self.isLoggedIn || self.username.length == 0) return;
+    NSDictionary *dict = [self currentSessionDictionary];
+    NSMutableArray<NSDictionary *> *arr = [NSMutableArray array];
+    for (NSDictionary *item in self.savedAccountSessions) {
+        NSString *name = YXAccTrim(item[@"username"]);
+        if (name.length > 0 && ![name isEqualToString:self.username]) [arr addObject:item];
+    }
+    [arr addObject:dict];
+    while (arr.count > kYXAccMaxSavedAccounts) [arr removeObjectAtIndex:0];
+    self.savedAccountSessions = arr;
+    [self saveSavedAccounts];
+}
+
+- (void)removeSavedSessionForUsername:(NSString *)username {
+    if (username.length == 0) return;
+    void (^work)(void) = ^{
+        NSMutableArray<NSDictionary *> *arr = [NSMutableArray array];
+        for (NSDictionary *item in self.savedAccountSessions) {
+            if (![YXAccTrim(item[@"username"]) isEqualToString:username]) [arr addObject:item];
+        }
+        self.savedAccountSessions = arr;
+        [self saveSavedAccounts];
+    };
+    if ([NSThread isMainThread]) work();
+    else dispatch_async(dispatch_get_main_queue(), work);
+}
+
+- (void)clearSavedAccounts {
+    void (^work)(void) = ^{
+        [self.savedAccountSessions removeAllObjects];
+        [self deleteKeychainForAccount:kYXAccKeychainSavedAccounts];
+    };
+    if ([NSThread isMainThread]) work();
+    else dispatch_async(dispatch_get_main_queue(), work);
+}
+
+- (nullable NSDictionary *)savedSessionForUsername:(NSString *)username {
+    for (NSDictionary *item in self.savedAccountSessions) {
+        if ([YXAccTrim(item[@"username"]) isEqualToString:username]) return item;
+    }
+    return nil;
+}
+
+- (void)saveLocalSession {
+    if (!self.isLoggedIn) return;
+    NSDictionary *dict = [self currentSessionDictionary];
     NSData *data = [NSJSONSerialization dataWithJSONObject:dict options:0 error:nil];
     if (data.length > 0) [self setKeychainData:data forAccount:kYXAccKeychainSessionAccount];
+    [self upsertCurrentIntoSavedAccounts];
 }
 
 - (void)notifyAccountChanged {
@@ -885,6 +978,11 @@ static NSDictionary<NSString *, NSNumber *> *YXAccNormalizePermissions(id raw, N
             completion(NO, @"请输入密码");
             return;
         }
+        BOOL alreadySaved = ([self savedSessionForUsername:cleanUsername] != nil);
+        if (!alreadySaved && self.savedAccountSessions.count >= kYXAccMaxSavedAccounts) {
+            completion(NO, [NSString stringWithFormat:@"本机最多保存 %lu 个账号，请先在「切换账号」中移除一个已保存账号", (unsigned long)kYXAccMaxSavedAccounts]);
+            return;
+        }
         self.loginInProgress = YES;
         [self performLoginWithUsername:cleanUsername password:password completion:^(BOOL success, NSString * _Nullable message) {
             self.loginInProgress = NO;
@@ -996,6 +1094,7 @@ static NSDictionary<NSString *, NSNumber *> *YXAccNormalizePermissions(id raw, N
         NSString *oldSessionID = self.sessionID;
         NSString *oldToken = self.token;
         [self clearLocalSessionWithoutRemote];
+        [self clearSavedAccounts];
         if (completion) completion(YES, nil);
         if (oldUsername.length == 0 || oldSessionID.length == 0 || oldToken.length == 0) return;
         // 尽力清理云端会话；即使失败也不影响本机已退出（其他设备登录会直接覆盖旧会话）
@@ -1015,6 +1114,194 @@ static NSDictionary<NSString *, NSNumber *> *YXAccNormalizePermissions(id raw, N
 }
 
 
+#pragma mark - 多账号保存与切换
+
++ (NSUInteger)maximumSavedAccountCount {
+    return kYXAccMaxSavedAccounts;
+}
+
+- (NSArray<NSDictionary<NSString *, id> *> *)savedAccountSummaries {
+    NSMutableArray<NSDictionary<NSString *, id> *> *out = [NSMutableArray array];
+    NSString *current = self.username ?: @"";
+    for (NSDictionary *dict in self.savedAccountSessions) {
+        NSString *username = YXAccTrim(dict[@"username"]);
+        if (username.length == 0) continue;
+        NSString *display = YXAccTrim(dict[@"display_name"]);
+        if (display.length == 0) display = username;
+        NSInteger level = 3;
+        id levelValue = dict[@"permission_level"];
+        if ([levelValue isKindOfClass:[NSNumber class]]) level = [(NSNumber *)levelValue integerValue];
+        else if ([levelValue isKindOfClass:[NSString class]]) level = [(NSString *)levelValue integerValue];
+        if (level < 1 || level > 3) level = 3;
+        [out addObject:@{
+            @"username": username,
+            @"display_name": display,
+            @"avatar": YXAccTrim(dict[@"avatar"]) ?: @"",
+            @"permission_level": @(level),
+            @"is_current": @([username isEqualToString:current]),
+        }];
+    }
+    [out sortUsingComparator:^NSComparisonResult(NSDictionary *a, NSDictionary *b) {
+        BOOL ac = [a[@"is_current"] boolValue];
+        BOOL bc = [b[@"is_current"] boolValue];
+        if (ac != bc) return ac ? NSOrderedAscending : NSOrderedDescending;
+        return [a[@"username"] localizedCaseInsensitiveCompare:b[@"username"]];
+    }];
+    return [out copy];
+}
+
+- (void)switchToSavedAccountWithUsername:(NSString *)username
+                              completion:(void (^)(BOOL success, NSString * _Nullable message))completion {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (!completion) return;
+        if (!self.isLoggedIn || self.token.length == 0) {
+            completion(NO, @"请先登录账号");
+            return;
+        }
+        if (self.loginInProgress) {
+            completion(NO, @"正在处理账号操作，请稍候");
+            return;
+        }
+        NSString *cleanUsername = YXAccTrim(username);
+        if (cleanUsername.length == 0) {
+            completion(NO, @"账号信息异常");
+            return;
+        }
+        if ([cleanUsername isEqualToString:self.username]) {
+            completion(NO, @"当前已是该账号");
+            return;
+        }
+        NSDictionary *saved = [self savedSessionForUsername:cleanUsername];
+        if (!saved) {
+            completion(NO, @"本机未保存该账号，请重新输入密码登录");
+            return;
+        }
+        NSString *targetSessionID = YXAccTrim(saved[@"session_id"]);
+        NSString *targetToken = YXAccTrim(saved[@"token"]);
+        if (targetSessionID.length == 0 || targetToken.length == 0) {
+            [self removeSavedSessionForUsername:cleanUsername];
+            completion(NO, @"该账号本地凭证不完整，已从本机移除，请重新登录");
+            return;
+        }
+        self.loginInProgress = YES;
+        NSString *originUsername = self.username ?: @"";
+        NSString *originSessionID = self.sessionID ?: @"";
+        __weak typeof(self) weakSelf = self;
+        [self fetchSessionsDocumentWithToken:targetToken completion:^(NSMutableDictionary * _Nullable doc, NSString * _Nullable sha, NSString * _Nullable errorMessage) {
+            (void)sha;
+            YXUserAccountManager *strongSelf = weakSelf;
+            if (!strongSelf) return;
+            if (!doc) {
+                NSString *msg = errorMessage ?: @"云端账号校验失败，请稍后重试";
+                BOOL credentialInvalid = ([msg rangeOfString:@"凭证无效"].location != NSNotFound ||
+                                          [msg rangeOfString:@"权限不足"].location != NSNotFound);
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    strongSelf.loginInProgress = NO;
+                    if (credentialInvalid) {
+                        [strongSelf removeSavedSessionForUsername:cleanUsername];
+                        completion(NO, @"该账号登录凭证已失效，已从本机移除，请重新输入密码登录");
+                    } else {
+                        completion(NO, msg);
+                    }
+                });
+                return;
+            }
+            NSDictionary *sessions = [doc[@"sessions"] isKindOfClass:[NSDictionary class]] ? doc[@"sessions"] : nil;
+            id info = sessions[cleanUsername];
+            NSString *remoteSessionID = nil;
+            if ([info isKindOfClass:[NSDictionary class]]) {
+                id value = ((NSDictionary *)info)[@"session_id"];
+                if ([value isKindOfClass:[NSString class]]) remoteSessionID = (NSString *)value;
+            }
+            if (remoteSessionID.length == 0 || ![remoteSessionID isEqualToString:targetSessionID]) {
+                [strongSelf removeSavedSessionForUsername:cleanUsername];
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    strongSelf.loginInProgress = NO;
+                    completion(NO, @"该账号已在其他设备登录或登录状态已失效，已从本机移除，请重新输入密码登录");
+                });
+                return;
+            }
+            [strongSelf fetchUsersJSONWithCompletion:^(NSDictionary * _Nullable config, NSString * _Nullable usersError) {
+                YXUserAccountManager *inner = weakSelf;
+                if (!inner) return;
+                if (!config) {
+                    dispatch_async(dispatch_get_main_queue(), ^{
+                        inner.loginInProgress = NO;
+                        completion(NO, usersError ?: @"读取云端账号配置失败，请稍后重试");
+                    });
+                    return;
+                }
+                NSDictionary *user = nil;
+                for (id item in (NSArray *)config[@"users"]) {
+                    if ([item isKindOfClass:[NSDictionary class]] && [YXAccTrim(((NSDictionary *)item)[@"username"]) isEqualToString:cleanUsername]) {
+                        user = (NSDictionary *)item;
+                        break;
+                    }
+                }
+                if (!user) {
+                    [inner removeSavedSessionForUsername:cleanUsername];
+                    dispatch_async(dispatch_get_main_queue(), ^{
+                        inner.loginInProgress = NO;
+                        completion(NO, @"该账号不存在或已被移除，已从本机移除");
+                    });
+                    return;
+                }
+                NSInteger level = YXAccParsePermissionLevel(user);
+                NSString *role = YXAccTrim(user[@"role"]);
+                if (role.length == 0) role = (level == 1 ? @"admin" : (level == 2 ? @"level2" : @"level3"));
+                NSString *display = YXAccTrim(user[@"display_name"]);
+                if (display.length == 0) display = cleanUsername;
+                NSString *avatar = YXAccTrim(user[@"avatar"]);
+                NSDictionary<NSString *, NSNumber *> *permissions = YXAccNormalizePermissions(user[@"permissions"], level);
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    inner.loginInProgress = NO;
+                    // 切换期间如果当前账号已变化（被踢 / 退出），则不覆盖当前状态
+                    if (![inner.username isEqualToString:originUsername] ||
+                        ![inner.sessionID isEqualToString:originSessionID]) {
+                        completion(NO, @"账号状态已变化，请重试");
+                        return;
+                    }
+                    inner.username = cleanUsername;
+                    inner.displayName = display;
+                    inner.role = role;
+                    inner.avatarBase64 = avatar.length > 0 ? avatar : nil;
+                    inner.permissionLevel = level;
+                    inner.announcementPermissions = permissions;
+                    inner.needsPermissionRefresh = NO;
+                    inner.token = targetToken;
+                    inner.sessionID = targetSessionID;
+                    [inner saveLocalSession];
+                    [[NSNotificationCenter defaultCenter] postNotificationName:YXUserAccountDidChangeNotification object:inner];
+                    [inner startSessionMonitoring];
+                    completion(YES, nil);
+                });
+            }];
+        }];
+    });
+}
+
+- (void)removeSavedAccountWithUsername:(NSString *)username
+                           completion:(void (^)(BOOL success, NSString * _Nullable message))completion {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (!completion) return;
+        NSString *cleanUsername = YXAccTrim(username);
+        if (cleanUsername.length == 0) {
+            completion(NO, @"账号信息异常");
+            return;
+        }
+        if ([cleanUsername isEqualToString:self.username]) {
+            completion(NO, @"当前登录账号不能移除，请使用「退出登录」");
+            return;
+        }
+        if (![self savedSessionForUsername:cleanUsername]) {
+            completion(NO, @"本机未保存该账号");
+            return;
+        }
+        [self removeSavedSessionForUsername:cleanUsername];
+        completion(YES, nil);
+    });
+}
+
 #pragma mark - 个人资料 / 二级账号管理
 
 - (void)finishAsyncCompletion:(void (^)(BOOL success, NSString * _Nullable message))completion
@@ -1028,6 +1315,7 @@ static NSDictionary<NSString *, NSNumber *> *YXAccNormalizePermissions(id raw, N
 
 - (void)invalidateRemoteSessionForUsername:(NSString *)username token:(NSString *)token {
     if (username.length == 0 || token.length == 0) return;
+    [self removeSavedSessionForUsername:username];
     NSString *revokedID = [@"revoked-" stringByAppendingString:[[NSUUID UUID] UUIDString]];
     [self modifySessionsWithToken:token attempt:0 mutate:^BOOL(NSMutableDictionary *sessions) {
         id current = sessions[username];
@@ -1120,6 +1408,9 @@ static NSDictionary<NSString *, NSNumber *> *YXAccNormalizePermissions(id raw, N
                     if (![self.username isEqualToString:oldUsername]) {
                         if (completion) completion(NO, @"账号状态已变化，请重试");
                         return;
+                    }
+                    if (![cleanUsername isEqualToString:oldUsername]) {
+                        [self removeSavedSessionForUsername:oldUsername];
                     }
                     self.username = cleanUsername;
                     self.displayName = cleanUsername;
@@ -1522,6 +1813,7 @@ static NSDictionary<NSString *, NSNumber *> *YXAccNormalizePermissions(id raw, N
 
 - (void)handleKickedForUsername:(NSString *)username {
     if (![self.username isEqualToString:username]) return;
+    [self removeSavedSessionForUsername:username];
     [self clearLocalSessionWithoutRemote];
     self.pendingKickUsername = username;
     [self showPendingKickAlertIfPossible];

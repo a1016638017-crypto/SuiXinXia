@@ -101,9 +101,26 @@ extern NSString *const YXPermissionAnnouncementDelete;
 - (void)removeLevel2AccountWithUsername:(NSString *)username
                              completion:(void (^)(BOOL success, NSString * _Nullable message))completion;
 
-/// 主动退出登录：清除本机钥匙串凭证，并尽力清理云端当前会话记录。
+/// 主动退出登录：清除本机钥匙串中的当前账号与全部已保存账号凭证，并尽力清理云端当前会话记录。
 /// completion 在主线程回调，即使云端清理失败本机也视为已退出。
 - (void)logoutWithCompletion:(nullable void (^)(BOOL success, NSString * _Nullable message))completion;
+
+#pragma mark - 多账号保存与切换（最多保存 2 个账号）
+
+/// 本机最多允许保存的账号数量（含当前登录账号）
++ (NSUInteger)maximumSavedAccountCount;
+
+/// 已保存账号摘要列表（按当前账号优先排序；不含 token / session_id 等敏感字段）
+- (NSArray<NSDictionary<NSString *, id> *> *)savedAccountSummaries;
+
+/// 切换到本机已保存的另一个账号：先向云端校验该账号会话与账号状态，
+/// 通过后才恢复本地会话；若已在其他设备登录或凭证失效，将移除本地保存并要求重新输入密码。
+- (void)switchToSavedAccountWithUsername:(NSString *)username
+                              completion:(void (^)(BOOL success, NSString * _Nullable message))completion;
+
+/// 从本机已保存账号中移除指定账号（不能移除当前登录账号，当前账号请使用退出登录）
+- (void)removeSavedAccountWithUsername:(NSString *)username
+                           completion:(void (^)(BOOL success, NSString * _Nullable message))completion;
 
 /// 立即向云端检查当前账号的 session_id 是否仍是本机（被其他设备登录时自动下线并提示）
 - (void)checkSessionNow;
