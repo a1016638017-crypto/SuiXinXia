@@ -1,8 +1,9 @@
 {
   "install_ids" : [
-    "F99D2847-FC56-442B-BABF-8FD1C2F0B1C9"
+    "F99D2847-FC56-442B-BABF-8FD1C2F0B1C9",
+    "B6255035-3E50-4D46-9A6D-DFA1574E24B4"
   ],
-  "total_users" : 1,
-  "updated_at" : "2026-12-28T22:06:30+08:00",
+  "total_users" : 2,
+  "updated_at" : "2027-01-01T15:07:06+08:00",
   "version" : 1
 }
